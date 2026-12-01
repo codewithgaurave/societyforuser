@@ -18,6 +18,8 @@ import {
   FaTimes,
   FaDownload,
   FaClock,
+  FaMapMarkerAlt,
+  FaExternalLinkAlt,
 } from "react-icons/fa";
 import { useTheme } from "../context/ThemeContext";
 import { listUsers, updateUserBlockStatus } from "../apis/users";
@@ -185,7 +187,9 @@ export default function SocietyDashboard() {
   };
 
 
-  const [activeTab, setActiveTab] = useState("members"); // "members" | "workers"
+  const [activeTab, setActiveTab] = useState("members"); // "members" | "workers" | "map"
+  const [mapSearch, setMapSearch] = useState("Lucknow, Uttar Pradesh, India");
+  const [selectedMapTarget, setSelectedMapTarget] = useState(null);
 
   // pagination
   const ITEMS_PER_PAGE = 10;
@@ -767,6 +771,7 @@ export default function SocietyDashboard() {
           {[
             { id: "members", label: "Members", icon: <FaUserFriends /> },
             { id: "workers", label: "Workers", icon: <FaUserShield /> },
+            { id: "map", label: "Live Google Map", icon: <FaMapMarkerAlt /> },
           ].map((tab) => {
             const active = activeTab === tab.id;
             return (
@@ -1512,6 +1517,124 @@ export default function SocietyDashboard() {
                 </div>
               )}
             </>
+          )}
+
+          {activeTab === "map" && (
+            <div className="space-y-4">
+              {/* Map Controls */}
+              <div className="flex flex-col md:flex-row gap-3 items-stretch md:items-center justify-between">
+                <div className="flex-1 relative">
+                  <FaSearch className="absolute left-3 top-1/2 -translate-y-1/2 opacity-60 text-xs" />
+                  <input
+                    value={mapSearch}
+                    onChange={(e) => setMapSearch(e.target.value)}
+                    placeholder="Search society, colony, sector, or city on Google Maps..."
+                    className="w-full pl-8 pr-3 py-2 rounded-lg border text-sm"
+                    style={{
+                      borderColor: themeColors.border,
+                      backgroundColor: themeColors.background,
+                      color: themeColors.text,
+                    }}
+                  />
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      window.open(
+                        `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
+                          mapSearch
+                        )}`,
+                        "_blank"
+                      )
+                    }
+                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold shadow-sm transition-all text-white bg-blue-600 hover:bg-blue-700"
+                  >
+                    <FaExternalLinkAlt className="text-xs" /> Open in Google Maps
+                  </button>
+                </div>
+              </div>
+
+              {/* Quick City / Location Chips */}
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-xs font-semibold opacity-60 flex items-center gap-1" style={{ color: themeColors.text }}>
+                  <FaMapMarkerAlt className="text-xs text-red-500" /> Quick Hubs:
+                </span>
+                {["Lucknow, Uttar Pradesh", "Delhi, NCR", "Bengaluru, Karnataka", "Celebrity Greens, Golf City", "Gomti Nagar", "Aliganj"].map((loc) => (
+                  <button
+                    key={loc}
+                    type="button"
+                    onClick={() => {
+                      setMapSearch(loc);
+                      setSelectedMapTarget(null);
+                    }}
+                    className={`px-2.5 py-1 rounded-full text-xs font-medium border transition-all ${
+                      mapSearch === loc ? "bg-blue-600 text-white border-blue-600 shadow-sm" : "opacity-80 hover:opacity-100"
+                    }`}
+                    style={{
+                      backgroundColor: mapSearch === loc ? themeColors.primary : themeColors.background,
+                      color: mapSearch === loc ? "#fff" : themeColors.text,
+                      borderColor: themeColors.border,
+                    }}
+                  >
+                    {loc}
+                  </button>
+                ))}
+              </div>
+
+              {/* Embedded Google Map */}
+              <div className="w-full rounded-2xl overflow-hidden border shadow-inner relative" style={{ borderColor: themeColors.border, height: "460px" }}>
+                <iframe
+                  title="Google Live Map Overview"
+                  width="100%"
+                  height="100%"
+                  style={{ border: 0 }}
+                  loading="lazy"
+                  allowFullScreen
+                  referrerPolicy="no-referrer-when-downgrade"
+                  src={`https://maps.google.com/maps?q=${encodeURIComponent(mapSearch)}&z=14&output=embed`}
+                />
+              </div>
+
+              {/* Member & Worker Quick Location Directory */}
+              <div className="rounded-xl border p-4" style={{ borderColor: themeColors.border, backgroundColor: themeColors.background }}>
+                <h4 className="text-xs font-bold uppercase tracking-wider mb-2 flex items-center gap-1.5" style={{ color: themeColors.text }}>
+                  <FaMapMarkerAlt className="text-red-500" /> Locate Members & Workers on Map
+                </h4>
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5 max-h-[220px] overflow-y-auto pr-1">
+                  {[...members.map(m => ({ ...m, roleType: 'Member' })), ...workers.map(w => ({ ...w, roleType: 'Worker' }))]
+                    .filter(item => item.address && item.address !== "-")
+                    .slice(0, 15)
+                    .map((item, idx) => (
+                      <div
+                        key={idx}
+                        className="p-2.5 rounded-lg border flex items-center justify-between text-xs cursor-pointer hover:shadow-sm transition-all"
+                        style={{
+                          borderColor: themeColors.border,
+                          backgroundColor: themeColors.surface,
+                          color: themeColors.text,
+                        }}
+                        onClick={() => {
+                          const targetLoc = `${item.address}${item.pincode && item.pincode !== '-' ? `, ${item.pincode}` : ''}`;
+                          setMapSearch(targetLoc);
+                          setSelectedMapTarget(item.name);
+                        }}
+                      >
+                        <div className="overflow-hidden pr-2">
+                          <p className="font-semibold truncate">{item.name} <span className="opacity-60 text-[10px]">({item.roleType})</span></p>
+                          <p className="opacity-70 text-[10.5px] truncate">{item.address}</p>
+                        </div>
+                        <button
+                          type="button"
+                          className="shrink-0 px-2 py-1 rounded bg-blue-50 text-blue-600 text-[10px] font-semibold hover:bg-blue-100"
+                        >
+                          Pin Map
+                        </button>
+                      </div>
+                    ))}
+                </div>
+              </div>
+            </div>
           )}
         </div>
       </div>
