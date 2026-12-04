@@ -12,7 +12,7 @@ export const listSliders = async () => {
 
 // ---- helpers for form-data ----
 const buildSliderFormData = (payload, isUpdate = false) => {
-  const { sliderImage, title, description, targetUrl, sortOrder, isActive } =
+  const { sliderImage, title, description, targetUrl, sortOrder, isActive, pincodes } =
     payload;
 
   const fd = new FormData();
@@ -29,6 +29,7 @@ const buildSliderFormData = (payload, isUpdate = false) => {
   if (targetUrl !== undefined) fd.append("targetUrl", targetUrl);
   if (sortOrder !== undefined) fd.append("sortOrder", String(sortOrder));
   if (isActive !== undefined) fd.append("isActive", String(isActive));
+  if (pincodes !== undefined) fd.append("pincodes", String(pincodes));
 
   return fd;
 };

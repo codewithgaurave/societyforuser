@@ -40,6 +40,7 @@ const emptyForm = {
   description: "",
   targetUrl: "",
   sortOrder: "",
+  pincodes: "",
   isActive: true,
   sliderImageFile: null,
   sliderImageUrl: "",
@@ -169,6 +170,7 @@ export default function SliderManagementPage() {
       description: form.description,
       targetUrl: form.targetUrl,
       sortOrder: form.sortOrder || 0,
+      pincodes: form.pincodes || "",
       isActive: form.isActive,
     };
 
@@ -231,6 +233,7 @@ export default function SliderManagementPage() {
         slider.sortOrder !== undefined && slider.sortOrder !== null
           ? String(slider.sortOrder)
           : "",
+      pincodes: Array.isArray(slider.pincodes) ? slider.pincodes.join(", ") : "",
       isActive:
         typeof slider.isActive === "boolean" ? slider.isActive : true,
       sliderImageFile: null,
@@ -417,6 +420,7 @@ export default function SliderManagementPage() {
                   "Title",
                   "Description",
                   "Target URL",
+                  "Pincodes",
                   "Sort",
                   "Status",
                   "Created",
@@ -493,6 +497,27 @@ export default function SliderManagementPage() {
                       </a>
                     ) : (
                       "-"
+                    )}
+                  </td>
+
+                  {/* Pincodes */}
+                  <td
+                    className="px-4 py-2 text-xs"
+                    style={{ color: themeColors.text }}
+                  >
+                    {Array.isArray(s.pincodes) && s.pincodes.length > 0 ? (
+                      <span className="inline-flex flex-wrap gap-1">
+                        {s.pincodes.map((pin) => (
+                          <span
+                            key={pin}
+                            className="px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-800 text-[10px] font-semibold"
+                          >
+                            {pin}
+                          </span>
+                        ))}
+                      </span>
+                    ) : (
+                      <span className="text-[11px] opacity-60">All Pincodes</span>
                     )}
                   </td>
 
@@ -750,6 +775,35 @@ export default function SliderManagementPage() {
                       min={0}
                     />
                   </div>
+                </div>
+
+                {/* Target Pincodes (Optional) */}
+                <div>
+                  <label
+                    htmlFor="pincodes"
+                    className="block mb-1 text-xs font-semibold uppercase tracking-wide"
+                    style={{ color: themeColors.text }}
+                  >
+                    Target Pincodes (Optional)
+                  </label>
+                  <input
+                    id="pincodes"
+                    name="pincodes"
+                    type="text"
+                    value={form.pincodes}
+                    onChange={handleTextChange}
+                    placeholder="Leave empty for all pincodes, or e.g. 226010, 226024"
+                    className="w-full px-3 py-2 rounded-lg border text-sm focus:outline-none focus:ring-2 transition-all"
+                    style={{
+                      borderColor: themeColors.border,
+                      backgroundColor: themeColors.background,
+                      color: themeColors.text,
+                    }}
+                    disabled={saving}
+                  />
+                  <p className="text-[11px] opacity-65 mt-1" style={{ color: themeColors.text }}>
+                    Khali chhodne par yeh slider sabhi pincode par dikhega.
+                  </p>
                 </div>
 
                 {/* Active toggle */}

@@ -36,6 +36,7 @@ import {
   getUserDetails, // ✅ NEW IMPORT
 } from "../apis/users";
 import { listServiceCategories } from "../apis/serviceCategory";
+import { listMainCategories } from "../apis/mainCategory";
 import { toggleUserAvailabilityApi } from "../apis/availability";
 import Swal from "sweetalert2"; // SweetAlert2 import
 
@@ -80,6 +81,7 @@ const emptyForm = {
   address: "",
   pincode: "",
   role: "society member", // default
+  mainCategory: "",
   serviceCategory: "",
   experience: "",
   adharCard: "",
@@ -94,6 +96,7 @@ export default function UserManagementPage() {
 
   const [users, setUsers] = useState([]);
   const [categories, setCategories] = useState([]);
+  const [mainCategories, setMainCategories] = useState([]);
 
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -142,11 +145,15 @@ export default function UserManagementPage() {
 
   const loadCategories = async () => {
     try {
-      const res = await listServiceCategories();
-      const list = Array.isArray(res)
-        ? res
-        : res?.categories || res?.data || [];
+      const [svcRes, mainRes] = await Promise.all([
+        listServiceCategories(),
+        listMainCategories().catch(() => []),
+      ]);
+      const list = Array.isArray(svcRes)
+        ? svcRes
+        : svcRes?.categories || svcRes?.data || [];
       setCategories(list || []);
+      setMainCategories(Array.isArray(mainRes) ? mainRes : []);
     } catch (err) {
       const msg =
         err?.response?.data?.message ||
@@ -155,6 +162,18 @@ export default function UserManagementPage() {
       toast.error(msg);
     }
   };
+
+  // Filtered service categories based on selected Main Category (like Hoodly App)
+  const availableServiceCategoriesForForm = useMemo(() => {
+    if (!form.mainCategory) return categories || [];
+    const selectedMain = (mainCategories || []).find(
+      (mc) => String(mc._id || mc.id) === String(form.mainCategory)
+    );
+    if (selectedMain && Array.isArray(selectedMain.serviceCategories)) {
+      return selectedMain.serviceCategories.filter((c) => c && (c._id || c.id));
+    }
+    return categories || [];
+  }, [form.mainCategory, mainCategories, categories]);
 
   useEffect(() => {
     loadUsers();
@@ -526,6 +545,7 @@ export default function UserManagementPage() {
       role,
       ...(role !== "society service"
         ? {
+            mainCategory: "",
             serviceCategory: "",
             experience: "",
             serviceCharge: "",
@@ -568,26 +588,21 @@ export default function UserManagementPage() {
       setSaving(true);
 
       if (mode === "create") {
+        const { mainCategory: _mc, ...restForm } = form;
         const payload = {
-          ...form,
+          ...restForm,
           mobileNumber: form.mobileNumber,
           whatsappNumber: form.whatsappNumber || form.mobileNumber,
           pincode: form.pincode,
         };
 
         const res = await registerUser(payload);
-        const newUser = res?.user || res?.data || res;
-
-        if (newUser && newUser._id) {
-          setUsers((prev) => [newUser, ...(prev || [])]);
-        } else {
-          await loadUsers();
-        }
+        await loadUsers();
 
         toast.success(res?.message || "User registered successfully");
         closeModal();
       } else if (mode === "edit" && editingId) {
-        const { password, ...restForm } = form;
+        const { password, mainCategory: _mc, ...restForm } = form;
 
         const payload = {
           ...restForm,
@@ -597,15 +612,7 @@ export default function UserManagementPage() {
         };
 
         const res = await adminUpdateUser(editingId, payload);
-        const updated = res?.user || res?.data || res;
-
-        if (updated && updated._id) {
-          setUsers((prev) =>
-            (prev || []).map((u) => (u._id === editingId ? updated : u))
-          );
-        } else {
-          await loadUsers();
-        }
+        await loadUsers();
 
         toast.success(res?.message || "User updated successfully");
         closeModal();
@@ -650,6 +657,16 @@ export default function UserManagementPage() {
     setMode("edit");
     setEditingId(user._id);
 
+    const svcCatId =
+      typeof user.serviceCategory === "object"
+        ? user.serviceCategory?._id || ""
+        : user.serviceCategory || "";
+    const matchedMain = (mainCategories || []).find((mc) =>
+      (mc.serviceCategories || []).some(
+        (sc) => String(sc._id || sc) === String(svcCatId)
+      )
+    );
+
     setForm({
       ...emptyForm,
       fullName: user.fullName || "",
@@ -660,7 +677,8 @@ export default function UserManagementPage() {
       address: user.address || "",
       pincode: user.pincode || "",
       role: user.role || "society member",
-      serviceCategory: (typeof user.serviceCategory === 'object' ? user.serviceCategory?.name : user.serviceCategory) || "",
+      mainCategory: matchedMain ? String(matchedMain._id || matchedMain.id) : "",
+      serviceCategory: svcCatId ? String(svcCatId) : "",
       experience: user.experience || "",
       adharCard: user.adharCard || "",
       serviceCharge: user.serviceCharge || "",
@@ -1817,35 +1835,74 @@ export default function UserManagementPage() {
                 {/* Service fields (only for society service) */}
                 {form.role === "society service" && (
                   <>
-                    {/* Service Category with search (datalist) */}
-                    <div>
-                      <label
-                        htmlFor="serviceCategory"
-                        className="block mb-1 text-xs font-semibold uppercase tracking-wide"
-                        style={{ color: themeColors.text }}
-                      >
-                        Service Category
-                      </label>
-                      <input
-                        id="serviceCategory"
-                        name="serviceCategory"
-                        list="serviceCategoryList"
-                        value={form.serviceCategory}
-                        onChange={handleInputChange}
-                        placeholder="Type to search category (e.g. Electrician)"
-                        className="w-full px-3 py-2 rounded-lg border text-sm focus:outline-none focus:ring-2 transition-all"
-                        style={{
-                          borderColor: themeColors.border,
-                          backgroundColor: themeColors.background,
-                          color: themeColors.text,
-                        }}
-                        disabled={saving}
-                      />
-                      <datalist id="serviceCategoryList">
-                        {(categories || []).map((c) => (
-                          <option key={c.id || c._id} value={c.name} />
-                        ))}
-                      </datalist>
+                    {/* Main Category & Service Category (matches Hoodly App) */}
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                      <div>
+                        <label
+                          htmlFor="mainCategory"
+                          className="block mb-1 text-xs font-semibold uppercase tracking-wide"
+                          style={{ color: themeColors.text }}
+                        >
+                          Main Category
+                        </label>
+                        <select
+                          id="mainCategory"
+                          name="mainCategory"
+                          value={form.mainCategory}
+                          onChange={(e) => {
+                            const selectedMainId = e.target.value;
+                            setForm((prev) => ({
+                              ...prev,
+                              mainCategory: selectedMainId,
+                              serviceCategory: "",
+                            }));
+                          }}
+                          className="w-full px-3 py-2 rounded-lg border text-sm focus:outline-none focus:ring-2 transition-all"
+                          style={{
+                            borderColor: themeColors.border,
+                            backgroundColor: themeColors.background,
+                            color: themeColors.text,
+                          }}
+                          disabled={saving}
+                        >
+                          <option value="">All Main Categories</option>
+                          {(mainCategories || []).map((mc) => (
+                            <option key={mc._id || mc.id} value={mc._id || mc.id}>
+                              {mc.name}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+
+                      <div>
+                        <label
+                          htmlFor="serviceCategory"
+                          className="block mb-1 text-xs font-semibold uppercase tracking-wide"
+                          style={{ color: themeColors.text }}
+                        >
+                          Service Category *
+                        </label>
+                        <select
+                          id="serviceCategory"
+                          name="serviceCategory"
+                          value={form.serviceCategory}
+                          onChange={handleInputChange}
+                          className="w-full px-3 py-2 rounded-lg border text-sm focus:outline-none focus:ring-2 transition-all"
+                          style={{
+                            borderColor: themeColors.border,
+                            backgroundColor: themeColors.background,
+                            color: themeColors.text,
+                          }}
+                          disabled={saving}
+                        >
+                          <option value="">-- Select Service Category --</option>
+                          {availableServiceCategoriesForForm.map((c) => (
+                            <option key={c.id || c._id} value={c._id || c.id}>
+                              {c.name}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
                     </div>
 
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
