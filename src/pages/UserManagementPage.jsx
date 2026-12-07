@@ -112,6 +112,8 @@ export default function UserManagementPage() {
   const [filterTatkal, setFilterTatkal] = useState("all"); // all | yes | no
   const [filterRwa, setFilterRwa] = useState("all"); // all | yes | no
   const [filterDateRange, setFilterDateRange] = useState("all"); // all | today | this_week | this_month
+  const [filterPincode, setFilterPincode] = useState("all");
+  const [filterCity, setFilterCity] = useState("all");
   const [sortBy, setSortBy] = useState("newest"); // newest | oldest | name_asc | name_desc | expiry_soon
 
   const [form, setForm] = useState(emptyForm);
@@ -187,6 +189,30 @@ export default function UserManagementPage() {
     return Array.from(new Set([...fromUsers, ...fromApi]));
   }, [users, categories]);
 
+  // Unique Pincode & City options from users
+  const pincodeOptions = useMemo(() => {
+    const pins = (users || [])
+      .map((u) => (u.pincode ? String(u.pincode).trim() : ""))
+      .filter(Boolean);
+    return Array.from(new Set(pins)).sort();
+  }, [users]);
+
+  const cityOptions = useMemo(() => {
+    const cities = (users || [])
+      .map((u) => {
+        if (u.city && String(u.city).trim()) return String(u.city).trim();
+        const addr = String(u.fullAddress || u.address || "");
+        const parts = addr.split(",").map((p) => p.trim()).filter(Boolean);
+        if (parts.length >= 2) {
+          const candidate = parts.find((p) => !/^\d{6}$/.test(p) && !/^india$/i.test(p) && !/^uttar pradesh$/i.test(p));
+          return candidate || "";
+        }
+        return "";
+      })
+      .filter(Boolean);
+    return Array.from(new Set(cities)).sort();
+  }, [users]);
+
   // Quick chips counts
   const chipCounts = useMemo(() => {
     const now = new Date();
@@ -230,6 +256,8 @@ export default function UserManagementPage() {
       filterTatkal !== "all" ||
       filterRwa !== "all" ||
       filterDateRange !== "all" ||
+      filterPincode !== "all" ||
+      filterCity !== "all" ||
       sortBy !== "newest"
     );
   }, [
@@ -241,6 +269,8 @@ export default function UserManagementPage() {
     filterTatkal,
     filterRwa,
     filterDateRange,
+    filterPincode,
+    filterCity,
     sortBy,
   ]);
 
@@ -253,6 +283,8 @@ export default function UserManagementPage() {
     setFilterTatkal("all");
     setFilterRwa("all");
     setFilterDateRange("all");
+    setFilterPincode("all");
+    setFilterCity("all");
     setSortBy("newest");
   };
 
@@ -398,6 +430,21 @@ export default function UserManagementPage() {
       list = list.filter((u) => !u.isRwaUser);
     }
 
+    // Pincode filter
+    if (filterPincode !== "all") {
+      list = list.filter((u) => String(u.pincode || "").trim() === filterPincode);
+    }
+
+    // City filter
+    if (filterCity !== "all") {
+      const targetCity = filterCity.toLowerCase();
+      list = list.filter((u) => {
+        const cityStr = String(u.city || "").toLowerCase();
+        const addrStr = String(u.fullAddress || u.address || "").toLowerCase();
+        return cityStr === targetCity || addrStr.includes(targetCity);
+      });
+    }
+
     // Date range filter
     if (filterDateRange !== "all") {
       const now = new Date();
@@ -451,6 +498,8 @@ export default function UserManagementPage() {
     filterTatkal,
     filterRwa,
     filterDateRange,
+    filterPincode,
+    filterCity,
     sortBy,
   ]);
 
@@ -1097,7 +1146,55 @@ export default function UserManagementPage() {
         </div>
 
         {/* Filters Grid */}
-        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-7 gap-2 mb-4">
+        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 lg:grid-cols-9 gap-2 mb-4">
+          {/* Pincode filter */}
+          <div>
+            <label className="text-[10px] uppercase font-bold opacity-60 mb-0.5 block" style={{ color: themeColors.text }}>
+              Pincode
+            </label>
+            <select
+              value={filterPincode}
+              onChange={(e) => setFilterPincode(e.target.value)}
+              className="w-full px-2 py-1.5 rounded-lg border text-xs"
+              style={{
+                borderColor: themeColors.border,
+                backgroundColor: themeColors.background,
+                color: themeColors.text,
+              }}
+            >
+              <option value="all">All Pincodes</option>
+              {pincodeOptions.map((pin) => (
+                <option key={pin} value={pin}>
+                  {pin}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {/* City filter */}
+          <div>
+            <label className="text-[10px] uppercase font-bold opacity-60 mb-0.5 block" style={{ color: themeColors.text }}>
+              City
+            </label>
+            <select
+              value={filterCity}
+              onChange={(e) => setFilterCity(e.target.value)}
+              className="w-full px-2 py-1.5 rounded-lg border text-xs"
+              style={{
+                borderColor: themeColors.border,
+                backgroundColor: themeColors.background,
+                color: themeColors.text,
+              }}
+            >
+              <option value="all">All Cities</option>
+              {cityOptions.map((city) => (
+                <option key={city} value={city}>
+                  {city}
+                </option>
+              ))}
+            </select>
+          </div>
+
           {/* Role filter */}
           <div>
             <label className="text-[10px] uppercase font-bold opacity-60 mb-0.5 block" style={{ color: themeColors.text }}>

@@ -52,11 +52,26 @@ const premiumFonts = {
   }
 };
 
+const fontSizes = {
+  small: { key: "small", label: "Small", px: "14px" },
+  normal: { key: "normal", label: "Normal", px: "16px" },
+  large: { key: "large", label: "Large", px: "18px" },
+  xlarge: { key: "xlarge", label: "Extra Large", px: "20px" },
+};
+
 const FontContext = createContext();
 
 export const FontProvider = ({ children }) => {
   const getInitial = () => localStorage.getItem("appFont") || "inter";
+  const getInitialSize = () => localStorage.getItem("appFontSize") || "normal";
   const [fontKey, setFontKey] = useState(getInitial);
+  const [fontSizeKey, setFontSizeKey] = useState(getInitialSize);
+
+  useEffect(() => {
+    const sz = fontSizes[fontSizeKey] || fontSizes.normal;
+    document.documentElement.style.fontSize = sz.px;
+    localStorage.setItem("appFontSize", fontSizeKey);
+  }, [fontSizeKey]);
 
   useEffect(() => {
     const font = premiumFonts[fontKey] || premiumFonts.inter;
@@ -91,6 +106,11 @@ export const FontProvider = ({ children }) => {
     setFontKey(key);
   };
 
+  const changeFontSize = (key) => {
+    if (!fontSizes[key]) return;
+    setFontSizeKey(key);
+  };
+
   return (
     <FontContext.Provider
       value={{
@@ -98,6 +118,9 @@ export const FontProvider = ({ children }) => {
         fontKey,
         premiumFonts,
         changeFont,
+        fontSizeKey,
+        fontSizes,
+        changeFontSize,
       }}
     >
       {children}

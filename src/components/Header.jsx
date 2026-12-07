@@ -25,7 +25,7 @@ const SettingsModal = ({
   availablePalettes
 }) => {
   // Use FontContext directly in SettingsModal
-  const { currentFont, premiumFonts, changeFont } = useFont();
+  const { currentFont, premiumFonts, changeFont, fontSizeKey, fontSizes, changeFontSize } = useFont();
 
   // Close modal on escape key
   useEffect(() => {
@@ -57,7 +57,9 @@ const SettingsModal = ({
     corporate: { label: "Professional", icon: FaBriefcase, desc: "Clean & formal" },
     luxury: { label: "Luxury", icon: FaStar, desc: "Premium & elegant" },
     modern: { label: "Modern", icon: FaGem, desc: "Fresh & vibrant" },
-    minimal: { label: "Minimal", icon: FaSquare, desc: "Simple & clean" }
+    minimal: { label: "Minimal", icon: FaSquare, desc: "Simple & clean" },
+    indigo: { label: "Hoodly Indigo", icon: FaGem, desc: "Indigo & bright" },
+    emerald: { label: "Emerald Green", icon: FaStar, desc: "Fresh green" }
   };
 
   return (
@@ -194,6 +196,36 @@ const SettingsModal = ({
               >
                 <span className="text-xs">▼</span>
               </div>
+            </div>
+          </div>
+
+          {/* Font Size Section */}
+          <div>
+            <label
+              className="flex items-center gap-2 text-xs font-medium mb-2"
+              style={{ color: themeColors.text }}
+            >
+              <FaFont className="text-sm" />
+              Font Size
+            </label>
+            <div className="grid grid-cols-4 gap-2">
+              {Object.values(fontSizes || {}).map((sz) => (
+                <button
+                  key={sz.key}
+                  type="button"
+                  onClick={() => changeFontSize(sz.key)}
+                  className={`py-1.5 px-2 rounded-lg border text-xs font-medium transition-all ${
+                    fontSizeKey === sz.key ? "ring-1" : ""
+                  }`}
+                  style={{
+                    backgroundColor: fontSizeKey === sz.key ? themeColors.primary : themeColors.background,
+                    borderColor: fontSizeKey === sz.key ? themeColors.primary : themeColors.border,
+                    color: fontSizeKey === sz.key ? themeColors.onPrimary : themeColors.text,
+                  }}
+                >
+                  {sz.label}
+                </button>
+              ))}
             </div>
           </div>
 
