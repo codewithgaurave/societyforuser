@@ -114,6 +114,7 @@ export default function UserManagementPage() {
   const [filterDateRange, setFilterDateRange] = useState("all"); // all | today | this_week | this_month
   const [filterPincode, setFilterPincode] = useState("all");
   const [filterCity, setFilterCity] = useState("all");
+  const [renewalDays, setRenewalDays] = useState(""); // custom days to go for plan renewal (e.g. 3, 5)
   const [sortBy, setSortBy] = useState("newest"); // newest | oldest | name_asc | name_desc | expiry_soon
 
   const [form, setForm] = useState(emptyForm);
@@ -258,6 +259,7 @@ export default function UserManagementPage() {
       filterDateRange !== "all" ||
       filterPincode !== "all" ||
       filterCity !== "all" ||
+      Boolean(String(renewalDays).trim()) ||
       sortBy !== "newest"
     );
   }, [
@@ -271,6 +273,7 @@ export default function UserManagementPage() {
     filterDateRange,
     filterPincode,
     filterCity,
+    renewalDays,
     sortBy,
   ]);
 
@@ -285,6 +288,7 @@ export default function UserManagementPage() {
     setFilterDateRange("all");
     setFilterPincode("all");
     setFilterCity("all");
+    setRenewalDays("");
     setSortBy("newest");
   };
 
@@ -361,6 +365,8 @@ export default function UserManagementPage() {
           u.registrationID,
           u.pincode,
           u.address,
+          u.isBlocked ? "blocked" : "active",
+          u.activePlan || "free",
         ]
           .filter(Boolean)
           .map((v) => String(v).toLowerCase())
@@ -414,6 +420,21 @@ export default function UserManagementPage() {
 
         return true;
       });
+    }
+
+    // custom "Days to go for plan renewal" filter (e.g. 3 days, 5 days)
+    if (String(renewalDays).trim() !== "") {
+      const maxDays = Number(renewalDays);
+      if (!Number.isNaN(maxDays) && maxDays >= 0) {
+        const now = new Date();
+        list = list.filter((u) => {
+          const plan = (u.activePlan || "free").toLowerCase();
+          const isFree = !u.activePlan || plan === "free";
+          if (isFree || !u.planExpiryDate) return false;
+          const diffDays = Math.ceil((new Date(u.planExpiryDate) - now) / (1000 * 60 * 60 * 24));
+          return diffDays >= 0 && diffDays <= maxDays;
+        });
+      }
     }
 
     // tatkal filter
@@ -500,6 +521,7 @@ export default function UserManagementPage() {
     filterDateRange,
     filterPincode,
     filterCity,
+    renewalDays,
     sortBy,
   ]);
 
@@ -1125,7 +1147,7 @@ export default function UserManagementPage() {
             <input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search by name, email, mobile, role, category, registration ID..."
+              placeholder="Search by name, email, mobile, role, status (active/blocked), category, registration ID..."
               className="w-full pl-8 pr-3 py-2 rounded-lg border text-sm"
               style={{
                 borderColor: themeColors.border,
@@ -1146,7 +1168,7 @@ export default function UserManagementPage() {
         </div>
 
         {/* Filters Grid */}
-        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 lg:grid-cols-9 gap-2 mb-4">
+        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 lg:grid-cols-10 gap-2 mb-4">
           {/* Pincode filter */}
           <div>
             <label className="text-[10px] uppercase font-bold opacity-60 mb-0.5 block" style={{ color: themeColors.text }}>
@@ -1282,6 +1304,27 @@ export default function UserManagementPage() {
               <option value="expiring_soon">⏳ Expiring Soon (≤ 7d)</option>
               <option value="expired">⚠️ Expired</option>
             </select>
+          </div>
+
+          {/* Custom Days to Renewal input */}
+          <div>
+            <label className="text-[10px] uppercase font-bold opacity-60 mb-0.5 block" style={{ color: themeColors.text }}>
+              Renewal In (Days)
+            </label>
+            <input
+              type="number"
+              min="0"
+              value={renewalDays}
+              onChange={(e) => setRenewalDays(e.target.value)}
+              placeholder="e.g. 3 or 5"
+              title="Show paid plans expiring within N days"
+              className="w-full px-2 py-1.5 rounded-lg border text-xs"
+              style={{
+                borderColor: themeColors.border,
+                backgroundColor: themeColors.background,
+                color: themeColors.text,
+              }}
+            />
           </div>
 
           {/* Tatkal Filter */}
