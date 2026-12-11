@@ -564,7 +564,7 @@ export default function CommunityCategoryPage() {
               <table className="w-full text-sm">
                 <thead className="border-b" style={{ borderColor: themeColors.border, backgroundColor: themeColors.background }}>
                   <tr>
-                    {["Tile", "Title", "Subtitle (Hindi)", "Slug", "Order", "Status", "Actions"].map((head) => (
+                    {["S.No.", "Tile", "Title", "Subtitle (Hindi)", "Slug", "Order", "Status", "Actions"].map((head) => (
                       <th key={head} className="px-3 py-2.5 text-left text-xs font-semibold uppercase tracking-wide" style={{ color: themeColors.text }}>
                         {head}
                       </th>
@@ -574,13 +574,18 @@ export default function CommunityCategoryPage() {
                 <tbody className="divide-y" style={{ borderColor: themeColors.border }}>
                   {paginatedCategories.length === 0 ? (
                     <tr>
-                      <td colSpan="7" className="text-center py-8 text-xs opacity-75" style={{ color: themeColors.text }}>
+                      <td colSpan="8" className="text-center py-8 text-xs opacity-75" style={{ color: themeColors.text }}>
                         No categories found.
                       </td>
                     </tr>
                   ) : (
-                    paginatedCategories.map((c) => (
+                    paginatedCategories.map((c, idx) => (
                       <tr key={c._id || c.id}>
+                        <td className="px-3 py-2 text-xs font-semibold" style={{ color: themeColors.text }}>
+                          {typeof currentPage === "number" && typeof ITEMS_PER_PAGE === "number"
+                            ? (currentPage - 1) * ITEMS_PER_PAGE + idx + 1
+                            : idx + 1}
+                        </td>
                         <td className="px-3 py-2 text-xs">
                           <div
                             className="w-8 h-8 rounded-full flex items-center justify-center text-white text-xs shadow-xs"
