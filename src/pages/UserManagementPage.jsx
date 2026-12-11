@@ -1969,6 +1969,11 @@ export default function UserManagementPage() {
                       <option value="society member">Society Member</option>
                       <option value="society service">Society Service</option>
                     </select>
+                    {form.role !== "society service" && (
+                      <p className="text-[11px] text-indigo-600 mt-1">
+                        Main Category & Service Category ke liye Role me "Society Service" chunein.
+                      </p>
+                    )}
                   </div>
                 </div>
 

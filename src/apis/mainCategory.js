@@ -4,8 +4,13 @@ import http from "./http";
 // ADMIN: List all main categories (active + inactive)
 // GET /api/main-categories/admin/all/list
 export const listMainCategories = async () => {
-  const { data } = await http.get("/api/main-categories/admin/all/list");
-  // Expected: { mainCategories: [...] } ya array
+  try {
+    const { data } = await http.get("/api/main-categories/admin/all/list");
+    if (Array.isArray(data)) return data;
+    const list = data?.mainCategories || data?.data || [];
+    if (list.length > 0) return list;
+  } catch (_) {}
+  const { data } = await http.get("/api/main-categories");
   if (Array.isArray(data)) return data;
   return data?.mainCategories || data?.data || [];
 };
