@@ -389,7 +389,7 @@ export default function SocietyDashboard() {
     a.click();
     a.remove();
     URL.revokeObjectURL(url);
-    toast.success("Workers CSV exported successfully!");
+    toast.success("Service Providers CSV exported successfully!");
   };
 
   // ======== FILTERED LISTS =========
@@ -549,7 +549,7 @@ export default function SocietyDashboard() {
       )
     );
 
-    toast.success("Worker status updated");
+    toast.success("Service Provider status updated");
     } catch (err) {
       toast.error("Failed to update status");
     } finally {
@@ -686,7 +686,7 @@ export default function SocietyDashboard() {
               className="text-xs uppercase font-semibold opacity-70"
               style={{ color: themeColors.text }}
             >
-              Total Workers
+              Total Service Providers
             </p>
             <p
               className="text-2xl font-bold leading-tight"
@@ -720,7 +720,7 @@ export default function SocietyDashboard() {
               className="text-xs uppercase font-semibold opacity-70"
               style={{ color: themeColors.text }}
             >
-              On Duty Workers
+              On Duty Providers
             </p>
             <p
               className="text-2xl font-bold leading-tight"
@@ -746,7 +746,7 @@ export default function SocietyDashboard() {
               className="text-xs uppercase font-semibold opacity-70"
               style={{ color: themeColors.text }}
             >
-              Off Duty Workers
+              Off Duty Providers
             </p>
             <p
               className="text-2xl font-bold leading-tight"
@@ -770,7 +770,7 @@ export default function SocietyDashboard() {
         <div className="flex border-b" style={{ borderColor: themeColors.border }}>
           {[
             { id: "members", label: "Members", icon: <FaUserFriends /> },
-            { id: "workers", label: "Workers", icon: <FaUserShield /> },
+            { id: "workers", label: "Service Providers", icon: <FaUserShield /> },
             { id: "map", label: "Live Google Map", icon: <FaMapMarkerAlt /> },
           ].map((tab) => {
             const active = activeTab === tab.id;
@@ -1265,7 +1265,7 @@ export default function SocietyDashboard() {
                     type="button"
                     onClick={handleExportWorkersCsv}
                     className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold shadow-sm transition-all text-white bg-emerald-600 hover:bg-emerald-700 active:scale-95"
-                    title="Export Workers to Excel/CSV"
+                    title="Export Service Providers to Excel/CSV"
                   >
                     <FaDownload className="text-xs" /> Export CSV
                   </button>
