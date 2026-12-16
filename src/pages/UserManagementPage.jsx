@@ -1404,10 +1404,10 @@ export default function UserManagementPage() {
               >
                 {[
                   "Name",
+                  "Service Category",
                   "Mobile",
                   "Email",
                   "Role",
-                  "Service Category",
                   "Active Plan",
                   "Renewal Date",
                   "Tatkal",
@@ -1451,6 +1451,18 @@ export default function UserManagementPage() {
                     </div>
                   </td>
                   <td
+                    className="px-4 py-2 text-xs"
+                    style={{ color: themeColors.text }}
+                  >
+                    {(typeof u.serviceCategory === 'object' ? u.serviceCategory?.name : u.serviceCategory) ? (
+                      <span className="inline-block px-2 py-0.5 rounded-full text-[11px] font-medium bg-indigo-50 text-indigo-700 border border-indigo-200">
+                        {typeof u.serviceCategory === 'object' ? u.serviceCategory?.name : u.serviceCategory}
+                      </span>
+                    ) : (
+                      "-"
+                    )}
+                  </td>
+                  <td
                     className="px-4 py-2"
                     style={{ color: themeColors.text }}
                   >
@@ -1474,12 +1486,6 @@ export default function UserManagementPage() {
                     style={{ color: themeColors.text }}
                   >
                     {u.role || "-"}
-                  </td>
-                  <td
-                    className="px-4 py-2 text-xs"
-                    style={{ color: themeColors.text }}
-                  >
-                    {(typeof u.serviceCategory === 'object' ? u.serviceCategory?.name : u.serviceCategory) || "-"}
                   </td>
                   <td
                     className="px-4 py-2 text-xs capitalize font-semibold"
