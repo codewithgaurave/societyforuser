@@ -10,10 +10,12 @@ import {
   FaCog,
   FaSignOutAlt,
   FaTimes,
-  FaUserCircle
+  FaUserCircle,
+  FaLock
 } from "react-icons/fa";
+import { usePanelLock } from "../context/PanelLockContext";
 
-const SidebarItem = memo(({ route, isActive, themeColors, onClose }) => {
+const SidebarItem = memo(({ route, isActive, isLocked, themeColors, onClose }) => {
   const IconComponent = route.icon;
   
   return (
@@ -51,7 +53,13 @@ const SidebarItem = memo(({ route, isActive, themeColors, onClose }) => {
           color: isActive ? themeColors.primary : themeColors.textSecondary,
         }}
       />
-      <span className="font-medium text-sm">{route.name}</span>
+      <span className="font-medium text-sm flex-1">{route.name}</span>
+      {isLocked && (
+        <FaLock
+          className="ml-2 text-xs opacity-60 shrink-0"
+          title="Locked — Unlock Code required"
+        />
+      )}
     </Link>
   );
 });
@@ -67,6 +75,7 @@ const Sidebar = ({
   logout,
   themeColors,
 }) => {
+  const { isPathAllowed } = usePanelLock();
   // 🔥 Sirf wahi routes jo hide: true NA ho
   const visibleRoutes = routes.filter((r) => !r.hide);
 
@@ -143,6 +152,7 @@ const Sidebar = ({
                 key={route.path}
                 route={route}
                 isActive={isRouteActive(route)}
+                isLocked={!isPathAllowed(route.path)}
                 themeColors={themeColors}
                 onClose={onClose}
               />

@@ -2,8 +2,11 @@
 import { memo, useState, useEffect } from "react";
 import { useTheme } from "../context/ThemeContext";
 import { useFont } from "../context/FontContext";
+import { usePanelLock } from "../context/PanelLockContext";
 import { 
   FaCog, 
+  FaLock,
+  FaUnlock,
   FaSun, 
   FaMoon, 
   FaPalette, 
@@ -306,6 +309,10 @@ const Header = memo(({
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const { themeColors, toggleTheme, palette, changePalette, availablePalettes } = useTheme();
   const { currentFont } = useFont();
+  const { isUnlocked, unlockPanel, lockPanel } = usePanelLock();
+  const [isUnlockModalOpen, setIsUnlockModalOpen] = useState(false);
+  const [unlockCodeInput, setUnlockCodeInput] = useState("");
+  const [unlockError, setUnlockError] = useState("");
 
   return (
     <>
@@ -340,6 +347,41 @@ const Header = memo(({
         </div>
 
         <div className="flex items-center space-x-2">
+          {/* Panel Lock / Unlock Button */}
+          {isUnlocked ? (
+            <button
+              onClick={lockPanel}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border text-xs font-semibold hover:opacity-90 transition-all"
+              style={{
+                backgroundColor: themeColors.background,
+                color: themeColors.text,
+                borderColor: themeColors.border,
+              }}
+              title="Lock Panel (Keep only Users open)"
+            >
+              <FaLock className="text-xs text-amber-500" />
+              <span className="hidden sm:inline">Lock Panel</span>
+            </button>
+          ) : (
+            <button
+              onClick={() => {
+                setUnlockCodeInput("");
+                setUnlockError("");
+                setIsUnlockModalOpen(true);
+              }}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border text-xs font-semibold hover:opacity-90 transition-all"
+              style={{
+                backgroundColor: themeColors.primary,
+                color: themeColors.onPrimary,
+                borderColor: themeColors.primary,
+              }}
+              title="Enter Unlock Code to access all pages"
+            >
+              <FaUnlock className="text-xs" />
+              <span className="hidden sm:inline">Unlock Panel</span>
+            </button>
+          )}
+
           {/* Settings Button */}
           <button
             onClick={() => setIsSettingsOpen(true)}
@@ -386,6 +428,83 @@ const Header = memo(({
         toggleTheme={toggleTheme}
         availablePalettes={availablePalettes}
       />
+
+      {/* Panel Unlock Modal */}
+      {isUnlockModalOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+          onClick={() => setIsUnlockModalOpen(false)}
+        >
+          <div
+            className="w-full max-w-sm rounded-xl border p-5 shadow-xl space-y-4"
+            style={{
+              backgroundColor: themeColors.surface,
+              borderColor: themeColors.border,
+              color: themeColors.text,
+            }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="text-base font-bold flex items-center gap-2">
+                <FaUnlock className="text-sm" /> Unlock Panel
+              </h3>
+              <button
+                onClick={() => setIsUnlockModalOpen(false)}
+                className="text-sm opacity-70 hover:opacity-100"
+              >
+                <FaTimes />
+              </button>
+            </div>
+            <p className="text-xs opacity-80">
+              Enter the Admin Unlock Code to unlock all sections of the User Panel.
+            </p>
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                const res = unlockPanel(unlockCodeInput);
+                if (res.success) {
+                  setIsUnlockModalOpen(false);
+                  setUnlockCodeInput("");
+                  setUnlockError("");
+                } else {
+                  setUnlockError(res.error);
+                }
+              }}
+              className="space-y-3"
+            >
+              <input
+                type="password"
+                value={unlockCodeInput}
+                onChange={(e) => {
+                  setUnlockCodeInput(e.target.value);
+                  setUnlockError("");
+                }}
+                placeholder="Enter Unlock Code"
+                className="w-full px-3 py-2 rounded-lg border text-sm text-center tracking-widest uppercase focus:outline-none focus:ring-2"
+                style={{
+                  borderColor: themeColors.border,
+                  backgroundColor: themeColors.background,
+                  color: themeColors.text,
+                }}
+                autoFocus
+              />
+              {unlockError && (
+                <p className="text-xs text-red-500 font-medium">{unlockError}</p>
+              )}
+              <button
+                type="submit"
+                className="w-full py-2 rounded-lg text-sm font-semibold"
+                style={{
+                  backgroundColor: themeColors.primary,
+                  color: themeColors.onPrimary,
+                }}
+              >
+                Unlock
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
     </>
   );
 });

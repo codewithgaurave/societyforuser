@@ -57,6 +57,7 @@ export default function MainCategoryPage() {
   const [error, setError] = useState("");
 
   const [search, setSearch] = useState("");
+  const [serviceSearch, setServiceSearch] = useState("");
   const [uploadingIconId, setUploadingIconId] = useState(null);
 
   // form state
@@ -327,7 +328,8 @@ export default function MainCategoryPage() {
 
     const names = category.serviceCategories
       .map((s) => s?.name || s?.title || "")
-      .filter(Boolean);
+      .filter(Boolean)
+      .map((name, idx) => `${idx + 1}. ${name}`);
 
     return names.length ? names.join(", ") : "-";
   };
@@ -476,17 +478,86 @@ export default function MainCategoryPage() {
               >
                 Multiple subcategories select kar sakte ho. Selected: {form.serviceCategoryIds.length}
               </p>
+
+              {/* Select All / Clear All + Search Services bar */}
+              {serviceCategories.length > 0 && (
+                <div className="flex flex-wrap items-center gap-2 mb-2">
+                  <button
+                    type="button"
+                    onClick={() => setForm(prev => ({
+                      ...prev,
+                      serviceCategoryIds: serviceCategories.map(s => s.id)
+                    }))}
+                    className="text-xs px-2.5 py-1.5 rounded border shrink-0"
+                    style={{
+                      borderColor: themeColors.border,
+                      backgroundColor: themeColors.background,
+                      color: themeColors.text,
+                    }}
+                    disabled={saving}
+                  >
+                    Select All
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setForm(prev => ({
+                      ...prev,
+                      serviceCategoryIds: []
+                    }))}
+                    className="text-xs px-2.5 py-1.5 rounded border shrink-0"
+                    style={{
+                      borderColor: themeColors.border,
+                      backgroundColor: themeColors.background,
+                      color: themeColors.text,
+                    }}
+                    disabled={saving}
+                  >
+                    Clear All
+                  </button>
+                  <input
+                    type="text"
+                    value={serviceSearch}
+                    onChange={(e) => setServiceSearch(e.target.value)}
+                    placeholder="Search services..."
+                    className="flex-1 min-w-[140px] px-2.5 py-1.5 rounded border text-xs focus:outline-none focus:ring-2"
+                    style={{
+                      borderColor: themeColors.border,
+                      backgroundColor: themeColors.background,
+                      color: themeColors.text,
+                    }}
+                    disabled={saving}
+                  />
+                </div>
+              )}
               
               {/* Checkbox-style multi-select */}
               <div 
-                className="w-full max-h-[150px] overflow-y-auto border rounded-lg p-2 space-y-1"
+                className="w-full max-h-[180px] overflow-y-auto border rounded-lg p-2 space-y-1"
                 style={{
                   borderColor: themeColors.border,
                   backgroundColor: themeColors.background,
                 }}
               >
-                {serviceCategories.length > 0 ? (
-                  serviceCategories.map((svc) => {
+                {(() => {
+                  const filteredServices = serviceCategories.filter((svc) => {
+                    if (!serviceSearch.trim()) return true;
+                    const q = serviceSearch.trim().toLowerCase();
+                    return (
+                      (svc.name || "").toLowerCase().includes(q) ||
+                      (svc.description || "").toLowerCase().includes(q)
+                    );
+                  });
+                  if (filteredServices.length === 0) {
+                    return (
+                      <div 
+                        className="text-sm text-center py-4 opacity-70"
+                        style={{ color: themeColors.text }}
+                      >
+                        No service categories found
+                      </div>
+                    );
+                  }
+                  return filteredServices.map((svc) => {
                     const isSelected = form.serviceCategoryIds.includes(svc.id);
                     return (
                       <label
@@ -529,54 +600,9 @@ export default function MainCategoryPage() {
                         </div>
                       </label>
                     );
-                  })
-                ) : (
-                  <div 
-                    className="text-sm text-center py-4 opacity-70"
-                    style={{ color: themeColors.text }}
-                  >
-                    No service categories found
-                  </div>
-                )}
+                  });
+                })()}
               </div>
-              
-              {/* Select All / Clear All buttons */}
-              {serviceCategories.length > 0 && (
-                <div className="flex gap-2 mt-2">
-                  <button
-                    type="button"
-                    onClick={() => setForm(prev => ({
-                      ...prev,
-                      serviceCategoryIds: serviceCategories.map(s => s.id)
-                    }))}
-                    className="text-xs px-2 py-1 rounded border"
-                    style={{
-                      borderColor: themeColors.border,
-                      backgroundColor: themeColors.background,
-                      color: themeColors.text,
-                    }}
-                    disabled={saving}
-                  >
-                    Select All
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setForm(prev => ({
-                      ...prev,
-                      serviceCategoryIds: []
-                    }))}
-                    className="text-xs px-2 py-1 rounded border"
-                    style={{
-                      borderColor: themeColors.border,
-                      backgroundColor: themeColors.background,
-                      color: themeColors.text,
-                    }}
-                    disabled={saving}
-                  >
-                    Clear All
-                  </button>
-                </div>
-              )}
             </div>
 
             <button
