@@ -110,7 +110,7 @@ export default function CommunityPostPage() {
 
       if (search.trim()) params.search = search.trim();
       if (colonyFilter !== "all") params.colonyId = colonyFilter;
-      if (categoryFilter !== "all") params.category = categoryFilter;
+      if (categoryFilter !== "all") params.type = categoryFilter;
       
       if (statusFilter === "active") params.isActive = true;
       else if (statusFilter === "inactive") params.isActive = false;
@@ -161,6 +161,15 @@ export default function CommunityPostPage() {
   useEffect(() => {
     fetchPosts(1);
   }, [colonyFilter, categoryFilter, statusFilter]);
+
+  const getCategoryLabel = (post) => {
+    const raw = (post?.type || post?.category || "").trim();
+    if (!raw) return "Post";
+    const matched = categories.find(
+      (cat) => (cat.value || "").toLowerCase() === raw.toLowerCase()
+    );
+    return matched?.label || raw;
+  };
 
   const handleSearchSubmit = (e) => {
     e.preventDefault();
@@ -444,8 +453,8 @@ export default function CommunityPostPage() {
                   <tr key={p._id || p.id}>
                     {/* Author */}
                     <td className="px-4 py-3 text-xs" style={{ color: themeColors.text }}>
-                      <div className="font-semibold">{p.user?.fullName || "Anonymous"}</div>
-                      <div className="text-[10px] opacity-70">{p.user?.mobileNumber || "-"}</div>
+                      <div className="font-semibold">{p.author?.fullName || p.user?.fullName || "Anonymous"}</div>
+                      <div className="text-[10px] opacity-70">{p.author?.mobileNumber || p.user?.mobileNumber || "-"}</div>
                     </td>
 
                     {/* Colony */}
@@ -455,8 +464,8 @@ export default function CommunityPostPage() {
 
                     {/* Category */}
                     <td className="px-4 py-3 text-xs" style={{ color: themeColors.text }}>
-                      <span className="px-2 py-0.5 rounded text-[10px] uppercase font-semibold bg-gray-100">
-                        {p.category || "Post"}
+                      <span className="px-2 py-0.5 rounded text-[10px] uppercase font-semibold bg-indigo-50 text-indigo-700">
+                        {getCategoryLabel(p)}
                       </span>
                     </td>
 
@@ -567,10 +576,10 @@ export default function CommunityPostPage() {
             <div className="px-5 py-4 border-b flex items-center justify-between" style={{ borderColor: themeColors.border }}>
               <div className="flex items-center gap-2">
                 <span className="px-2 py-0.5 rounded text-[10px] uppercase font-semibold bg-indigo-50 text-indigo-700">
-                  {viewPost.category || "Post"}
+                  {getCategoryLabel(viewPost)}
                 </span>
                 <span className="text-xs opacity-75" style={{ color: themeColors.text }}>
-                  by {viewPost.user?.fullName || "Anonymous"}
+                  by {viewPost.author?.fullName || viewPost.user?.fullName || "Anonymous"}
                 </span>
               </div>
               <button
