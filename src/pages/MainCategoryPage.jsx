@@ -64,6 +64,7 @@ export default function MainCategoryPage() {
   const [form, setForm] = useState({
     name: "",
     description: "",
+    serialNumber: "",
     serviceCategoryIds: [],
   });
 
@@ -71,7 +72,7 @@ export default function MainCategoryPage() {
   const [editingId, setEditingId] = useState(null);
 
   const resetForm = () => {
-    setForm({ name: "", description: "", serviceCategoryIds: [] });
+    setForm({ name: "", description: "", serialNumber: "", serviceCategoryIds: [] });
     setMode("create");
     setEditingId(null);
   };
@@ -169,6 +170,7 @@ export default function MainCategoryPage() {
       const payload = {
         name: form.name.trim(),
         description: form.description.trim(),
+        serialNumber: Number(form.serialNumber) || 0,
         serviceCategoryIds: form.serviceCategoryIds || [],
       };
 
@@ -442,6 +444,32 @@ export default function MainCategoryPage() {
 
             <div>
               <label
+                htmlFor="serialNumber"
+                className="block mb-1 text-xs font-semibold uppercase tracking-wide"
+                style={{ color: themeColors.text }}
+              >
+                Serial Number (Display Order)
+              </label>
+              <input
+                id="serialNumber"
+                name="serialNumber"
+                type="number"
+                min="0"
+                value={form.serialNumber}
+                onChange={handleChange}
+                placeholder="e.g. 1, 2, 3 (0 = auto)"
+                className="w-full px-3 py-2 rounded-lg border text-sm focus:outline-none focus:ring-2 transition-all"
+                style={{
+                  borderColor: themeColors.border,
+                  backgroundColor: themeColors.background,
+                  color: themeColors.text,
+                }}
+                disabled={saving}
+              />
+            </div>
+
+            <div>
+              <label
                 htmlFor="description"
                 className="block mb-1 text-xs font-semibold uppercase tracking-wide"
                 style={{ color: themeColors.text }}
@@ -703,7 +731,13 @@ export default function MainCategoryPage() {
                       className="px-4 py-2 text-xs font-semibold"
                       style={{ color: themeColors.text }}
                     >
-                      {idx + 1}
+                      {c.serialNumber > 0 ? (
+                        <span className="px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 font-bold">
+                          #{c.serialNumber}
+                        </span>
+                      ) : (
+                        <span className="opacity-60">{idx + 1}</span>
+                      )}
                     </td>
                     <td className="px-4 py-2">
                       <div className="flex flex-col items-center gap-1">

@@ -49,6 +49,7 @@ export default function ServiceCategoryPage() {
   const [form, setForm] = useState({
     name: "",
     description: "",
+    serialNumber: "",
     isFree: false,
   });
 
@@ -56,7 +57,7 @@ export default function ServiceCategoryPage() {
   const [editingId, setEditingId] = useState(null);
 
   const resetForm = () => {
-    setForm({ name: "", description: "", isFree: false });
+    setForm({ name: "", description: "", serialNumber: "", isFree: false });
     setMode("create");
     setEditingId(null);
   };
@@ -136,6 +137,7 @@ export default function ServiceCategoryPage() {
         const res = await createServiceCategory({
           name: form.name.trim(),
           description: form.description.trim(),
+          serialNumber: Number(form.serialNumber) || 0,
           isFree: form.isFree,
         });
 
@@ -150,6 +152,7 @@ export default function ServiceCategoryPage() {
         const res = await updateServiceCategory(editingId, {
           name: form.name.trim(),
           description: form.description.trim(),
+          serialNumber: Number(form.serialNumber) || 0,
           isFree: form.isFree,
         });
 
@@ -180,6 +183,7 @@ export default function ServiceCategoryPage() {
     setForm({
       name: category.name || "",
       description: category.description || "",
+      serialNumber: category.serialNumber > 0 ? String(category.serialNumber) : "",
       isFree: category.isFree || false,
     });
   };
@@ -369,6 +373,32 @@ export default function ServiceCategoryPage() {
 
             <div>
               <label
+                htmlFor="serialNumber"
+                className="block mb-1 text-xs font-semibold uppercase tracking-wide"
+                style={{ color: themeColors.text }}
+              >
+                Serial Number (Display Order)
+              </label>
+              <input
+                id="serialNumber"
+                name="serialNumber"
+                type="number"
+                min="0"
+                value={form.serialNumber}
+                onChange={handleChange}
+                placeholder="e.g. 1, 2, 3 (0 = auto)"
+                className="w-full px-3 py-2 rounded-lg border text-sm focus:outline-none focus:ring-2 transition-all"
+                style={{
+                  borderColor: themeColors.border,
+                  backgroundColor: themeColors.background,
+                  color: themeColors.text,
+                }}
+                disabled={saving}
+              />
+            </div>
+
+            <div>
+              <label
                 htmlFor="description"
                 className="block mb-1 text-xs font-semibold uppercase tracking-wide"
                 style={{ color: themeColors.text }}
@@ -497,7 +527,13 @@ export default function ServiceCategoryPage() {
                       className="px-4 py-2 text-xs font-semibold"
                       style={{ color: themeColors.text }}
                     >
-                      {(currentPage - 1) * ITEMS_PER_PAGE + idx + 1}
+                      {c.serialNumber > 0 ? (
+                        <span className="px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 font-bold">
+                          #{c.serialNumber}
+                        </span>
+                      ) : (
+                        <span className="opacity-60">{(currentPage - 1) * ITEMS_PER_PAGE + idx + 1}</span>
+                      )}
                     </td>
                     <td className="px-4 py-2">
                       <div className="flex flex-col items-center gap-1">

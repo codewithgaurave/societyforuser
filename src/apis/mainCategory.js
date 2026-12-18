@@ -22,11 +22,13 @@ export const createMainCategory = async ({
   name,
   description,
   serviceCategoryIds = [],
+  serialNumber = 0,
 }) => {
   const { data } = await http.post("/api/main-categories", {
     name,
     description,
     serviceCategoryIds,
+    serialNumber: Number(serialNumber) || 0,
   });
 
   // Expected: { message, mainCategory }
