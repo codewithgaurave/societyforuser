@@ -90,6 +90,7 @@ const emptyForm = {
   perHourCharge: "",
   tatkalEnabled: false,
   isRwaUser: false,
+  empCode: "",
 };
 
 export default function UserManagementPage() {
@@ -667,6 +668,7 @@ export default function UserManagementPage() {
           mobileNumber: form.mobileNumber,
           whatsappNumber: form.whatsappNumber || form.mobileNumber,
           pincode: form.pincode,
+          empCode: form.empCode ? form.empCode.trim().toUpperCase() : "",
         };
 
         const res = await registerUser(payload);
@@ -682,6 +684,7 @@ export default function UserManagementPage() {
           mobileNumber: restForm.mobileNumber,
           whatsappNumber: restForm.whatsappNumber || restForm.mobileNumber,
           pincode: restForm.pincode,
+          empCode: restForm.empCode ? restForm.empCode.trim().toUpperCase() : "",
         };
 
         const res = await adminUpdateUser(editingId, payload);
@@ -758,6 +761,7 @@ export default function UserManagementPage() {
       perHourCharge: user.perHourCharge || "",
       tatkalEnabled: Boolean(user.tatkalEnabled),
       isRwaUser: Boolean(user.isRwaUser),
+      empCode: user.empCode || user.onboardedBy?.empCode || "",
     });
 
     setIsModalOpen(true);
@@ -2000,6 +2004,37 @@ export default function UserManagementPage() {
                       </p>
                     )}
                   </div>
+                </div>
+
+                {/* Employee Code (Optional) */}
+                <div>
+                  <label
+                    htmlFor="empCode"
+                    className="block mb-1 text-xs font-semibold uppercase tracking-wide"
+                    style={{ color: themeColors.text }}
+                  >
+                    Employee Code (Optional)
+                  </label>
+                  <input
+                    id="empCode"
+                    name="empCode"
+                    type="text"
+                    value={form.empCode}
+                    onChange={(e) =>
+                      setForm((prev) => ({
+                        ...prev,
+                        empCode: e.target.value.toUpperCase(),
+                      }))
+                    }
+                    placeholder="e.g. KRIS5672"
+                    className="w-full px-3 py-2 rounded-lg border text-sm uppercase focus:outline-none focus:ring-2 transition-all"
+                    style={{
+                      borderColor: themeColors.border,
+                      backgroundColor: themeColors.background,
+                      color: themeColors.text,
+                    }}
+                    disabled={saving}
+                  />
                 </div>
 
                 {/* Service fields (only for society service) */}
