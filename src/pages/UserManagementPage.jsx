@@ -26,6 +26,7 @@ import {
   FaCrown,
 } from "react-icons/fa";
 import { useTheme } from "../context/ThemeContext";
+import { usePanelLock } from "../context/PanelLockContext";
 import {
   listUsers,
   registerUser,
@@ -93,6 +94,7 @@ const emptyForm = {
 
 export default function UserManagementPage() {
   const { themeColors } = useTheme();
+  const { isUnlocked } = usePanelLock();
 
   const [users, setUsers] = useState([]);
   const [categories, setCategories] = useState([]);
@@ -1572,96 +1574,113 @@ export default function UserManagementPage() {
                         <span className="text-[11px]">View</span>
                       </button>
 
-                      <button
-                        type="button"
-                        onClick={() => handleBlockToggle(u)}
-                        className="px-2 py-1 rounded-md border inline-flex items-center gap-1"
-                        style={{
-                          borderColor: u.isBlocked
-                            ? themeColors.success
-                            : themeColors.danger,
-                          backgroundColor: themeColors.background,
-                          color: u.isBlocked
-                            ? themeColors.success
-                            : themeColors.danger,
-                        }}
-                      >
-                        {u.isBlocked ? (
-                          <>
-                            <FaLockOpen className="text-[11px]" />
-                            <span className="text-[11px]">Unblock</span>
-                          </>
-                        ) : (
-                          <>
-                            <FaLock className="text-[11px]" />
-                            <span className="text-[11px]">Block</span>
-                          </>
-                        )}
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => handleRwaToggle(u)}
-                        className="px-2 py-1 rounded-md border inline-flex items-center gap-1"
-                        style={{
-                          borderColor: u.isRwaUser
-                            ? "#6366F1"
-                            : themeColors.border,
-                          backgroundColor: u.isRwaUser
-                            ? "#6366F115"
-                            : themeColors.background,
-                          color: u.isRwaUser
-                            ? "#6366F1"
-                            : themeColors.text,
-                        }}
-                        title={u.isRwaUser ? "Revoke RWA Notice Board posting access" : "Grant RWA Notice Board posting access"}
-                      >
-                        <span className="text-[11px] font-medium">
-                          {u.isRwaUser ? "Revoke RWA" : "Grant RWA"}
+                      {!isUnlocked ? (
+                        <span
+                          className="px-2.5 py-1 rounded-md border inline-flex items-center gap-1 text-[11px] font-semibold opacity-75"
+                          style={{
+                            borderColor: themeColors.border,
+                            backgroundColor: themeColors.background,
+                            color: themeColors.text,
+                          }}
+                          title="Unlock Panel in Header to Block, Grant RWA, Edit, Renew or Delete users"
+                        >
+                          <FaLock className="text-[10px] text-amber-500" />
+                          Locked
                         </span>
-                      </button>
+                      ) : (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => handleBlockToggle(u)}
+                            className="px-2 py-1 rounded-md border inline-flex items-center gap-1"
+                            style={{
+                              borderColor: u.isBlocked
+                                ? themeColors.success
+                                : themeColors.danger,
+                              backgroundColor: themeColors.background,
+                              color: u.isBlocked
+                                ? themeColors.success
+                                : themeColors.danger,
+                            }}
+                          >
+                            {u.isBlocked ? (
+                              <>
+                                <FaLockOpen className="text-[11px]" />
+                                <span className="text-[11px]">Unblock</span>
+                              </>
+                            ) : (
+                              <>
+                                <FaLock className="text-[11px]" />
+                                <span className="text-[11px]">Block</span>
+                              </>
+                            )}
+                          </button>
 
-                      <button
-                        type="button"
-                        onClick={() => handleEditClick(u)}
-                        className="px-2 py-1 rounded-md border inline-flex items-center gap-1"
-                        style={{
-                          borderColor: themeColors.border,
-                          backgroundColor: themeColors.background,
-                          color: themeColors.text,
-                        }}
-                      >
-                        <FaEdit className="text-[11px]" />
-                        <span className="text-[11px]">Edit</span>
-                      </button>
+                          <button
+                            type="button"
+                            onClick={() => handleRwaToggle(u)}
+                            className="px-2 py-1 rounded-md border inline-flex items-center gap-1"
+                            style={{
+                              borderColor: u.isRwaUser
+                                ? "#6366F1"
+                                : themeColors.border,
+                              backgroundColor: u.isRwaUser
+                                ? "#6366F115"
+                                : themeColors.background,
+                              color: u.isRwaUser
+                                ? "#6366F1"
+                                : themeColors.text,
+                            }}
+                            title={u.isRwaUser ? "Revoke RWA Notice Board posting access" : "Grant RWA Notice Board posting access"}
+                          >
+                            <span className="text-[11px] font-medium">
+                              {u.isRwaUser ? "Revoke RWA" : "Grant RWA"}
+                            </span>
+                          </button>
 
-                      <button
-                        type="button"
-                        onClick={() => handleRenewalClick(u)}
-                        className="px-2 py-1 rounded-md border inline-flex items-center gap-1"
-                        style={{
-                          borderColor: themeColors.primary,
-                          backgroundColor: themeColors.background,
-                          color: themeColors.primary,
-                        }}
-                      >
-                        <FaWhatsapp className="text-[11px]" />
-                        <span className="text-[11px]">Renew</span>
-                      </button>
+                          <button
+                            type="button"
+                            onClick={() => handleEditClick(u)}
+                            className="px-2 py-1 rounded-md border inline-flex items-center gap-1"
+                            style={{
+                              borderColor: themeColors.border,
+                              backgroundColor: themeColors.background,
+                              color: themeColors.text,
+                            }}
+                          >
+                            <FaEdit className="text-[11px]" />
+                            <span className="text-[11px]">Edit</span>
+                          </button>
 
-                      <button
-                        type="button"
-                        onClick={() => handleDeleteClick(u)}
-                        className="px-2 py-1 rounded-md border inline-flex items-center gap-1"
-                        style={{
-                          borderColor: themeColors.danger,
-                          backgroundColor: themeColors.danger + "10",
-                          color: themeColors.danger,
-                        }}
-                      >
-                        <FaTrash className="text-[11px]" />
-                        <span className="text-[11px]">Delete</span>
-                      </button>
+                          <button
+                            type="button"
+                            onClick={() => handleRenewalClick(u)}
+                            className="px-2 py-1 rounded-md border inline-flex items-center gap-1"
+                            style={{
+                              borderColor: themeColors.primary,
+                              backgroundColor: themeColors.background,
+                              color: themeColors.primary,
+                            }}
+                          >
+                            <FaWhatsapp className="text-[11px]" />
+                            <span className="text-[11px]">Renew</span>
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteClick(u)}
+                            className="px-2 py-1 rounded-md border inline-flex items-center gap-1"
+                            style={{
+                              borderColor: themeColors.danger,
+                              backgroundColor: themeColors.danger + "10",
+                              color: themeColors.danger,
+                            }}
+                          >
+                            <FaTrash className="text-[11px]" />
+                            <span className="text-[11px]">Delete</span>
+                          </button>
+                        </>
+                      )}
                     </div>
                   </td>
                 </tr>
@@ -2182,30 +2201,32 @@ export default function UserManagementPage() {
                   </label>
                 </div>
 
-                {/* RWA User Access */}
-                <div className="flex items-center gap-2 mt-2 p-2 rounded-lg border" style={{ borderColor: themeColors.border, backgroundColor: form.isRwaUser ? "#6366F110" : "transparent" }}>
-                  <input
-                    id="isRwaUser"
-                    name="isRwaUser"
-                    type="checkbox"
-                    checked={form.isRwaUser}
-                    onChange={handleInputChange}
-                    disabled={saving}
-                    className="h-4 w-4 text-indigo-600 rounded"
-                  />
-                  <div>
-                    <label
-                      htmlFor="isRwaUser"
-                      className="text-xs font-semibold tracking-wide cursor-pointer block"
-                      style={{ color: themeColors.text }}
-                    >
-                      RWA Access (Can Post to RWA Notice Board)
-                    </label>
-                    <span className="text-[11px] opacity-75 block">
-                      Admin access granted to publish official notices in RWA Notice Board
-                    </span>
+                {/* RWA User Access (Only when Panel is Unlocked) */}
+                {isUnlocked && (
+                  <div className="flex items-center gap-2 mt-2 p-2 rounded-lg border" style={{ borderColor: themeColors.border, backgroundColor: form.isRwaUser ? "#6366F110" : "transparent" }}>
+                    <input
+                      id="isRwaUser"
+                      name="isRwaUser"
+                      type="checkbox"
+                      checked={form.isRwaUser}
+                      onChange={handleInputChange}
+                      disabled={saving}
+                      className="h-4 w-4 text-indigo-600 rounded"
+                    />
+                    <div>
+                      <label
+                        htmlFor="isRwaUser"
+                        className="text-xs font-semibold tracking-wide cursor-pointer block"
+                        style={{ color: themeColors.text }}
+                      >
+                        RWA Access (Can Post to RWA Notice Board)
+                      </label>
+                      <span className="text-[11px] opacity-75 block">
+                        Admin access granted to publish official notices in RWA Notice Board
+                      </span>
+                    </div>
                   </div>
-                </div>
+                )}
 
                 {/* Buttons */}
                 <div className="flex items-center justify-end gap-2 pt-2">
