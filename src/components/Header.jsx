@@ -1,8 +1,11 @@
 // src/components/Header.jsx
 import { memo, useState, useEffect } from "react";
+import { useLocation } from "react-router-dom";
+import { toast } from "sonner";
 import { useTheme } from "../context/ThemeContext";
 import { useFont } from "../context/FontContext";
 import { usePanelLock } from "../context/PanelLockContext";
+import { updateMyAdminCredentialsApi } from "../apis/auth";
 import { 
   FaCog, 
   FaLock,
@@ -29,6 +32,38 @@ const SettingsModal = ({
 }) => {
   // Use FontContext directly in SettingsModal
   const { currentFont, premiumFonts, changeFont, fontSizeKey, fontSizes, changeFontSize } = useFont();
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newAdminId, setNewAdminId] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [updatingCreds, setUpdatingCreds] = useState(false);
+
+  const handleUpdateCredentials = async (e) => {
+    e.preventDefault();
+    if (!currentPassword) {
+      toast.error("Please enter current password");
+      return;
+    }
+    if (!newAdminId.trim() && !newPassword.trim()) {
+      toast.error("Enter new User ID or new Password");
+      return;
+    }
+    try {
+      setUpdatingCreds(true);
+      const res = await updateMyAdminCredentialsApi({
+        currentPassword,
+        newAdminId: newAdminId.trim(),
+        newPassword: newPassword.trim(),
+      });
+      toast.success(res?.message || "Credentials updated successfully!");
+      setCurrentPassword("");
+      setNewAdminId("");
+      setNewPassword("");
+    } catch (err) {
+      toast.error(err?.response?.data?.message || "Failed to update credentials");
+    } finally {
+      setUpdatingCreds(false);
+    }
+  };
 
   // Close modal on escape key
   useEffect(() => {
@@ -269,6 +304,47 @@ const SettingsModal = ({
               })}
             </div>
           </div>
+
+          {/* Change Login ID / Password */}
+          <div className="pt-4 border-t" style={{ borderColor: themeColors.border }}>
+            <h4 className="font-medium text-sm mb-2" style={{ color: themeColors.text }}>
+              Change Login User ID / Password
+            </h4>
+            <form onSubmit={handleUpdateCredentials} className="space-y-2">
+              <input
+                type="password"
+                value={currentPassword}
+                onChange={(e) => setCurrentPassword(e.target.value)}
+                placeholder="Current Password *"
+                className="w-full px-3 py-1.5 rounded-lg border text-xs"
+                style={{ borderColor: themeColors.border, backgroundColor: themeColors.background, color: themeColors.text }}
+              />
+              <input
+                type="text"
+                value={newAdminId}
+                onChange={(e) => setNewAdminId(e.target.value)}
+                placeholder="New User ID (optional)"
+                className="w-full px-3 py-1.5 rounded-lg border text-xs"
+                style={{ borderColor: themeColors.border, backgroundColor: themeColors.background, color: themeColors.text }}
+              />
+              <input
+                type="password"
+                value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+                placeholder="New Password (optional, min 6 chars)"
+                className="w-full px-3 py-1.5 rounded-lg border text-xs"
+                style={{ borderColor: themeColors.border, backgroundColor: themeColors.background, color: themeColors.text }}
+              />
+              <button
+                type="submit"
+                disabled={updatingCreds}
+                className="w-full py-1.5 rounded-lg text-xs font-semibold"
+                style={{ backgroundColor: themeColors.primary, color: themeColors.onPrimary }}
+              >
+                {updatingCreds ? "Updating..." : "Update Login Credentials"}
+              </button>
+            </form>
+          </div>
         </div>
 
         {/* Footer */}
@@ -309,10 +385,14 @@ const Header = memo(({
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const { themeColors, toggleTheme, palette, changePalette, availablePalettes } = useTheme();
   const { currentFont } = useFont();
-  const { isUnlocked, unlockPanel, lockPanel } = usePanelLock();
+  const { pathname } = useLocation();
+  const { unlockedPaths, unlockSection, lockSection, lockAllSections, isPathAllowed } = usePanelLock();
   const [isUnlockModalOpen, setIsUnlockModalOpen] = useState(false);
   const [unlockCodeInput, setUnlockCodeInput] = useState("");
   const [unlockError, setUnlockError] = useState("");
+
+  const targetLockKey = pathname === "/users" ? "/users:actions" : pathname;
+  const isCurrentSectionUnlocked = isPathAllowed(targetLockKey);
 
   return (
     <>
@@ -347,20 +427,20 @@ const Header = memo(({
         </div>
 
         <div className="flex items-center space-x-2">
-          {/* Panel Lock / Unlock Button */}
-          {isUnlocked ? (
+          {/* Per-Section Lock / Unlock Button */}
+          {isCurrentSectionUnlocked ? (
             <button
-              onClick={lockPanel}
+              onClick={() => lockSection(targetLockKey)}
               className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border text-xs font-semibold hover:opacity-90 transition-all"
               style={{
                 backgroundColor: themeColors.background,
                 color: themeColors.text,
                 borderColor: themeColors.border,
               }}
-              title="Lock Panel (Keep only Users open)"
+              title="Lock this section"
             >
               <FaLock className="text-xs text-amber-500" />
-              <span className="hidden sm:inline">Lock Panel</span>
+              <span className="hidden sm:inline">Lock Section</span>
             </button>
           ) : (
             <button
@@ -375,10 +455,24 @@ const Header = memo(({
                 color: themeColors.onPrimary,
                 borderColor: themeColors.primary,
               }}
-              title="Enter Unlock Code to access all pages"
+              title="Enter Unlock Code for this section only"
             >
               <FaUnlock className="text-xs" />
-              <span className="hidden sm:inline">Unlock Panel</span>
+              <span className="hidden sm:inline">Unlock Section</span>
+            </button>
+          )}
+          {unlockedPaths.length > 1 && (
+            <button
+              onClick={lockAllSections}
+              className="inline-flex items-center gap-1 px-2 py-1.5 rounded-md border text-xs font-semibold hover:opacity-90 transition-all text-red-500"
+              style={{
+                backgroundColor: themeColors.background,
+                borderColor: themeColors.border,
+              }}
+              title="Lock all unlocked sections"
+            >
+              <FaLock className="text-[11px]" />
+              <span className="hidden md:inline">Lock All</span>
             </button>
           )}
 
@@ -456,12 +550,12 @@ const Header = memo(({
               </button>
             </div>
             <p className="text-xs opacity-80">
-              Enter the Admin Unlock Code to unlock all sections of the User Panel.
+              Enter the Admin Unlock Code to unlock <strong>only this section</strong>. All other sections will remain locked.
             </p>
             <form
               onSubmit={(e) => {
                 e.preventDefault();
-                const res = unlockPanel(unlockCodeInput);
+                const res = unlockSection(targetLockKey, unlockCodeInput);
                 if (res.success) {
                   setIsUnlockModalOpen(false);
                   setUnlockCodeInput("");

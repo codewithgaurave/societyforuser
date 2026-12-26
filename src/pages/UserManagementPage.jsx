@@ -95,7 +95,8 @@ const emptyForm = {
 
 export default function UserManagementPage() {
   const { themeColors } = useTheme();
-  const { isUnlocked } = usePanelLock();
+  const { isPathAllowed } = usePanelLock();
+  const isUserActionsUnlocked = isPathAllowed("/users:actions");
 
   const [users, setUsers] = useState([]);
   const [categories, setCategories] = useState([]);
@@ -638,10 +639,6 @@ export default function UserManagementPage() {
     }
     if (!form.mobileNumber) {
       toast.error("Mobile number is required");
-      return;
-    }
-    if (!form.email.trim()) {
-      toast.error("Email is required");
       return;
     }
 
@@ -1578,7 +1575,7 @@ export default function UserManagementPage() {
                         <span className="text-[11px]">View</span>
                       </button>
 
-                      {!isUnlocked ? (
+                      {!isUserActionsUnlocked ? (
                         <span
                           className="px-2.5 py-1 rounded-md border inline-flex items-center gap-1 text-[11px] font-semibold opacity-75"
                           style={{
@@ -1586,7 +1583,7 @@ export default function UserManagementPage() {
                             backgroundColor: themeColors.background,
                             color: themeColors.text,
                           }}
-                          title="Unlock Panel in Header to Block, Grant RWA, Edit, Renew or Delete users"
+                          title="Unlock User Actions in Header to Block, Edit, Renew or Delete users"
                         >
                           <FaLock className="text-[10px] text-amber-500" />
                           Locked
@@ -1618,28 +1615,6 @@ export default function UserManagementPage() {
                                 <span className="text-[11px]">Block</span>
                               </>
                             )}
-                          </button>
-
-                          <button
-                            type="button"
-                            onClick={() => handleRwaToggle(u)}
-                            className="px-2 py-1 rounded-md border inline-flex items-center gap-1"
-                            style={{
-                              borderColor: u.isRwaUser
-                                ? "#6366F1"
-                                : themeColors.border,
-                              backgroundColor: u.isRwaUser
-                                ? "#6366F115"
-                                : themeColors.background,
-                              color: u.isRwaUser
-                                ? "#6366F1"
-                                : themeColors.text,
-                            }}
-                            title={u.isRwaUser ? "Revoke RWA Notice Board posting access" : "Grant RWA Notice Board posting access"}
-                          >
-                            <span className="text-[11px] font-medium">
-                              {u.isRwaUser ? "Revoke RWA" : "Grant RWA"}
-                            </span>
                           </button>
 
                           <button
@@ -1872,7 +1847,7 @@ export default function UserManagementPage() {
                       className="block mb-1 text-xs font-semibold uppercase tracking-wide"
                       style={{ color: themeColors.text }}
                     >
-                      Email
+                      Email (Optional)
                     </label>
                     <input
                       id="email"
@@ -1880,7 +1855,7 @@ export default function UserManagementPage() {
                       type="email"
                       value={form.email}
                       onChange={handleInputChange}
-                      placeholder="rahul@example.com"
+                      placeholder="rahul@example.com (optional)"
                       className="w-full px-3 py-2 rounded-lg border text-sm focus:outline-none focus:ring-2 transition-all"
                       style={{
                         borderColor: themeColors.border,
@@ -1888,7 +1863,6 @@ export default function UserManagementPage() {
                         color: themeColors.text,
                       }}
                       disabled={saving}
-                      required
                     />
                   </div>
 
@@ -2236,32 +2210,7 @@ export default function UserManagementPage() {
                   </label>
                 </div>
 
-                {/* RWA User Access (Only when Panel is Unlocked) */}
-                {isUnlocked && (
-                  <div className="flex items-center gap-2 mt-2 p-2 rounded-lg border" style={{ borderColor: themeColors.border, backgroundColor: form.isRwaUser ? "#6366F110" : "transparent" }}>
-                    <input
-                      id="isRwaUser"
-                      name="isRwaUser"
-                      type="checkbox"
-                      checked={form.isRwaUser}
-                      onChange={handleInputChange}
-                      disabled={saving}
-                      className="h-4 w-4 text-indigo-600 rounded"
-                    />
-                    <div>
-                      <label
-                        htmlFor="isRwaUser"
-                        className="text-xs font-semibold tracking-wide cursor-pointer block"
-                        style={{ color: themeColors.text }}
-                      >
-                        RWA Access (Can Post to RWA Notice Board)
-                      </label>
-                      <span className="text-[11px] opacity-75 block">
-                        Admin access granted to publish official notices in RWA Notice Board
-                      </span>
-                    </div>
-                  </div>
-                )}
+
 
                 {/* Buttons */}
                 <div className="flex items-center justify-end gap-2 pt-2">

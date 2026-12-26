@@ -18,7 +18,7 @@ const LoadingSpinner = () => (
 );
 
 const LockGuard = ({ path, children }) => {
-  const { isPathAllowed, unlockPanel } = usePanelLock();
+  const { isPathAllowed, unlockSection } = usePanelLock();
   const [code, setCode] = useState("");
   const [error, setError] = useState("");
 
@@ -28,7 +28,7 @@ const LockGuard = ({ path, children }) => {
 
   const handleSubmit = (e) => {
     e.preventDefault();
-    const res = unlockPanel(code);
+    const res = unlockSection(path, code);
     if (!res.success) {
       setError(res.error);
     } else {
@@ -47,7 +47,7 @@ const LockGuard = ({ path, children }) => {
           Section Locked
         </h2>
         <p className="text-sm text-gray-600 dark:text-gray-300">
-          Only <strong>Users (Add User)</strong> is open for operators. Enter the Admin Unlock Code to access this section.
+          Only <strong>Users (Add User)</strong> is open by default. Enter the Admin Unlock Code to unlock <strong>only this section</strong> (other sections will remain locked).
         </p>
         <form onSubmit={handleSubmit} className="space-y-3">
           <input

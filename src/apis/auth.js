@@ -5,22 +5,25 @@ import http from "./http";
 // POST /api/admin/login
 // Body: { adminId, password }
 // Response: { message, admin, token }
-export const adminLogin = async ({ adminId, password }) => {
+export const adminLogin = async ({ adminId, password, panelType = "operator" }) => {
   const { data } = await http.post("/api/admin/login", {
     adminId,
     password,
+    panelType,
   });
 
-  // Expected:
-  // {
-  //   "message": "Login successful",
-  //   "admin": {
-  //       "adminId": "superadmin",
-  //       "name": "Super Admin",
-  //       "id": "6929a2e291f04c985f9d9fcc"
-  //   },
-  //   "token": "...."
-  // }
-
   return data; // { message, admin, token }
+};
+
+export const updateMyAdminCredentialsApi = async ({
+  currentPassword,
+  newAdminId,
+  newPassword,
+}) => {
+  const { data } = await http.put("/api/admin/me/credentials", {
+    currentPassword,
+    newAdminId,
+    newPassword,
+  });
+  return data;
 };

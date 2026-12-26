@@ -58,3 +58,9 @@ export const deleteUser = async (userId) => {
   const { data } = await http.delete(`/api/users/${userId}`);
   return data;
 };
+
+// ADMIN ONLY: Bulk update provider serial numbers
+export const reorderProvidersApi = async (updates) => {
+  const { data } = await http.post("/api/users/admin/reorder-providers", { updates });
+  return data;
+};

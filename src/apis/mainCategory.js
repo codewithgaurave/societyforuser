@@ -62,3 +62,11 @@ export const deleteMainCategory = async (mainCategoryId) => {
   // Expected: { message, mainCategory }
   return data;
 };
+
+// ADMIN: Reorder service categories inside a main category
+export const reorderMainCategoryServicesApi = async (mainCategoryId, serviceCategoryIds) => {
+  const { data } = await http.put(`/api/main-categories/${mainCategoryId}/reorder-services`, {
+    serviceCategoryIds,
+  });
+  return data;
+};

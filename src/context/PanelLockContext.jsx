@@ -2,56 +2,75 @@ import { createContext, useContext, useState } from "react";
 
 const PanelLockContext = createContext();
 
-const UNLOCK_STORAGE_KEY = "hoodly_panel_unlocked";
+const UNLOCKED_PATHS_STORAGE_KEY = "hoodly_panel_unlocked_paths_v2";
 const DEFAULT_UNLOCK_CODE = "HOODLY2026";
 export const UNLOCKED_ALLOWED_PATHS = ["/users"];
 
 export const PanelLockProvider = ({ children }) => {
-  const [isUnlocked, setIsUnlocked] = useState(() => {
+  const [unlockedPaths, setUnlockedPaths] = useState(() => {
     try {
-      return localStorage.getItem(UNLOCK_STORAGE_KEY) === "true";
+      const raw = localStorage.getItem(UNLOCKED_PATHS_STORAGE_KEY);
+      const parsed = raw ? JSON.parse(raw) : [];
+      return Array.isArray(parsed) ? parsed : [];
     } catch {
-      return false;
+      return [];
     }
   });
 
-  const unlockPanel = (enteredCode) => {
+  const persistPaths = (nextPaths) => {
+    try {
+      localStorage.setItem(UNLOCKED_PATHS_STORAGE_KEY, JSON.stringify(nextPaths));
+    } catch {
+      // ignore storage errors
+    }
+  };
+
+  const unlockSection = (path, enteredCode) => {
     const expected =
       (typeof localStorage !== "undefined" &&
         localStorage.getItem("hoodly_panel_unlock_code")) ||
       DEFAULT_UNLOCK_CODE;
     if (String(enteredCode || "").trim().toUpperCase() === expected.toUpperCase()) {
-      setIsUnlocked(true);
-      try {
-        localStorage.setItem(UNLOCK_STORAGE_KEY, "true");
-      } catch {
-        // ignore storage errors
-      }
+      setUnlockedPaths((prev) => {
+        if (prev.includes(path)) return prev;
+        const next = [...prev, path];
+        persistPaths(next);
+        return next;
+      });
       return { success: true };
     }
     return { success: false, error: "Invalid unlock code. Please contact Admin." };
   };
 
-  const lockPanel = () => {
-    setIsUnlocked(false);
+  const lockSection = (path) => {
+    setUnlockedPaths((prev) => {
+      const next = prev.filter((p) => p !== path);
+      persistPaths(next);
+      return next;
+    });
+  };
+
+  const lockAllSections = () => {
+    setUnlockedPaths([]);
     try {
-      localStorage.removeItem(UNLOCK_STORAGE_KEY);
+      localStorage.removeItem(UNLOCKED_PATHS_STORAGE_KEY);
     } catch {
       // ignore storage errors
     }
   };
 
   const isPathAllowed = (path) => {
-    if (isUnlocked) return true;
-    return UNLOCKED_ALLOWED_PATHS.includes(path);
+    if (UNLOCKED_ALLOWED_PATHS.includes(path)) return true;
+    return unlockedPaths.includes(path);
   };
 
   return (
     <PanelLockContext.Provider
       value={{
-        isUnlocked,
-        unlockPanel,
-        lockPanel,
+        unlockedPaths,
+        unlockSection,
+        lockSection,
+        lockAllSections,
         isPathAllowed,
       }}
     >

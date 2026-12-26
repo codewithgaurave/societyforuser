@@ -1,5 +1,6 @@
 // src/pages/SocietyDashboard.jsx
 import { useMemo, useState, useEffect } from "react";
+import { Link } from "react-router-dom";
 import { toast } from "sonner";
 import {
   FaUserFriends,
@@ -20,10 +21,12 @@ import {
   FaClock,
   FaMapMarkerAlt,
   FaExternalLinkAlt,
+  FaTable,
 } from "react-icons/fa";
 import { useTheme } from "../context/ThemeContext";
 import { listUsers, updateUserBlockStatus } from "../apis/users";
 import { toggleUserAvailabilityApi } from "../apis/availability";
+import EmployeeSheetModal from "../components/EmployeeSheetModal";
 
 // Removed dummy data arrays
 
@@ -149,6 +152,7 @@ export default function SocietyDashboard() {
           flatNumber: u.address || "-", // Address is used as flat number for now
           address: u.address || "-",
           pincode: u.pincode || "-",
+          societyCode: u.societyCode || "",
           name: u.fullName,
           phone: u.mobileNumber,
           email: u.email,
@@ -188,6 +192,7 @@ export default function SocietyDashboard() {
 
 
   const [activeTab, setActiveTab] = useState("members"); // "members" | "workers" | "map"
+  const [isEmployeeSheetOpen, setIsEmployeeSheetOpen] = useState(false);
   const [mapSearch, setMapSearch] = useState("Lucknow, Uttar Pradesh, India");
   const [selectedMapTarget, setSelectedMapTarget] = useState(null);
 
@@ -200,7 +205,14 @@ export default function SocietyDashboard() {
   const [memberSearch, setMemberSearch] = useState("");
   const [memberStatusFilter, setMemberStatusFilter] = useState("ALL");
   const [memberPlanFilter, setMemberPlanFilter] = useState("ALL");
+  const [memberSocietyCodeFilter, setMemberSocietyCodeFilter] = useState("ALL");
   const [memberSort, setMemberSort] = useState("NEWEST");
+
+  const societyCodeOptions = useMemo(() => {
+    return Array.from(
+      new Set((members || []).map((m) => (m.societyCode || "").trim().toUpperCase()).filter(Boolean))
+    ).sort();
+  }, [members]);
 
   // filters - Workers
   const [workerSearch, setWorkerSearch] = useState("");
@@ -313,12 +325,14 @@ export default function SocietyDashboard() {
     Boolean(memberSearch.trim()) ||
     memberStatusFilter !== "ALL" ||
     memberPlanFilter !== "ALL" ||
+    memberSocietyCodeFilter !== "ALL" ||
     memberSort !== "NEWEST";
 
   const resetMemberFilters = () => {
     setMemberSearch("");
     setMemberStatusFilter("ALL");
     setMemberPlanFilter("ALL");
+    setMemberSocietyCodeFilter("ALL");
     setMemberSort("NEWEST");
   };
 
@@ -405,10 +419,17 @@ export default function SocietyDashboard() {
 
       const searchOk =
         !q ||
-        [m.name, m.flatNumber, m.phone, m.email, m.address]
+        [m.name, m.flatNumber, m.phone, m.email, m.address, m.societyCode]
           .filter(Boolean)
           .map((v) => String(v).toLowerCase())
           .some((v) => v.includes(q));
+
+      const societyCodeOk =
+        memberSocietyCodeFilter === "ALL"
+          ? true
+          : memberSocietyCodeFilter === "NONE"
+            ? !(m.societyCode || "").trim()
+            : (m.societyCode || "").trim().toUpperCase() === memberSocietyCodeFilter;
 
       // Plan filter
       let planOk = true;
@@ -433,7 +454,7 @@ export default function SocietyDashboard() {
         }
       }
 
-      return statusOk && searchOk && planOk;
+      return statusOk && searchOk && planOk && societyCodeOk;
     });
 
     // Member Sort
@@ -450,11 +471,11 @@ export default function SocietyDashboard() {
     });
 
     return list;
-  }, [members, memberSearch, memberStatusFilter, memberPlanFilter, memberSort]);
+  }, [members, memberSearch, memberStatusFilter, memberPlanFilter, memberSocietyCodeFilter, memberSort]);
 
   useEffect(() => {
     setMemberPage(1);
-  }, [memberSearch, memberStatusFilter, memberPlanFilter, memberSort]);
+  }, [memberSearch, memberStatusFilter, memberPlanFilter, memberSocietyCodeFilter, memberSort]);
 
   const paginatedMembers = useMemo(() => {
     const start = (memberPage - 1) * ITEMS_PER_PAGE;
@@ -581,7 +602,20 @@ export default function SocietyDashboard() {
             Society members aur workers ko ek hi jagah se manage karo.
           </p>
         </div>
+        <button
+          type="button"
+          onClick={() => setIsEmployeeSheetOpen(true)}
+          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm self-start md:self-auto transition-all"
+        >
+          <FaTable /> Employee Sheet
+        </button>
       </div>
+
+      <EmployeeSheetModal
+        isOpen={isEmployeeSheetOpen}
+        onClose={() => setIsEmployeeSheetOpen(false)}
+        themeColors={themeColors}
+      />
 
       {/* Summary cards */}
       <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -758,6 +792,64 @@ export default function SocietyDashboard() {
         </div>
       </div>
 
+      {/* Hoodly Employee Management Module (Direct Access) */}
+      <div
+        className="rounded-2xl border p-5 shadow-sm flex flex-col md:flex-row md:items-center md:justify-between gap-4"
+        style={{
+          backgroundColor: themeColors.surface,
+          borderColor: themeColors.border,
+        }}
+      >
+        <div className="flex items-start gap-3">
+          <div
+            className="p-3 rounded-xl shrink-0"
+            style={{
+              backgroundColor: themeColors.primary + "18",
+              color: themeColors.primary,
+            }}
+          >
+            <FaUserTie className="text-xl" />
+          </div>
+          <div>
+            <h2
+              className="text-base md:text-lg font-bold"
+              style={{ color: themeColors.text }}
+            >
+              Hoodly Employee Management
+            </h2>
+            <p
+              className="text-xs md:text-sm opacity-75 mt-0.5"
+              style={{ color: themeColors.text }}
+            >
+              Yaha se aap directly Employees create/manage kar sakte hain aur Employee-wise onboarded users &amp; subscriptions dekh sakte hain.
+            </p>
+          </div>
+        </div>
+        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+          <Link
+            to="/employees"
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs md:text-sm font-semibold transition-all hover:opacity-90"
+            style={{
+              backgroundColor: themeColors.primary,
+              color: themeColors.onPrimary,
+            }}
+          >
+            <FaUsersCog /> Create &amp; Manage Employees
+          </Link>
+          <Link
+            to="/employee-onboardings"
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs md:text-sm font-semibold border transition-all hover:opacity-90"
+            style={{
+              backgroundColor: themeColors.background,
+              color: themeColors.text,
+              borderColor: themeColors.border,
+            }}
+          >
+            <FaUserTie /> Employee-Wise Users
+          </Link>
+        </div>
+      </div>
+
       {/* Tabs */}
       <div
         className="rounded-2xl border shadow-sm"
@@ -903,12 +995,12 @@ export default function SocietyDashboard() {
 
               {/* Filters Bar */}
               <div className="grid grid-cols-1 md:grid-cols-12 gap-3 mb-4">
-                <div className="md:col-span-6 relative">
+                <div className="md:col-span-4 relative">
                   <FaSearch className="absolute left-3 top-1/2 -translate-y-1/2 opacity-60 text-xs" />
                   <input
                     value={memberSearch}
                     onChange={(e) => setMemberSearch(e.target.value)}
-                    placeholder="Search by name, flat no, phone, email, address..."
+                    placeholder="Search by name, flat no, phone, society code..."
                     className="w-full pl-8 pr-3 py-2 rounded-lg border text-sm"
                     style={{
                       borderColor: themeColors.border,
@@ -916,6 +1008,26 @@ export default function SocietyDashboard() {
                       color: themeColors.text,
                     }}
                   />
+                </div>
+                <div className="md:col-span-2">
+                  <select
+                    className="w-full p-2 rounded-lg border text-xs md:text-sm"
+                    style={{
+                      borderColor: themeColors.border,
+                      backgroundColor: themeColors.background,
+                      color: themeColors.text,
+                    }}
+                    value={memberSocietyCodeFilter}
+                    onChange={(e) => setMemberSocietyCodeFilter(e.target.value)}
+                  >
+                    <option value="ALL">All Society Codes</option>
+                    <option value="NONE">No Society Code</option>
+                    {societyCodeOptions.map((code) => (
+                      <option key={code} value={code}>
+                        {code}
+                      </option>
+                    ))}
+                  </select>
                 </div>
                 <div className="md:col-span-2">
                   <select

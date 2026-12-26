@@ -33,6 +33,7 @@ const Login = () => {
       const res = await adminLogin({
         adminId: credentials.adminId.trim(),
         password: credentials.password,
+        panelType: "operator",
       });
 
       // Backend expected:
@@ -49,8 +50,8 @@ const Login = () => {
       // Save in Auth Context (also saves to localStorage)
       setLoginData(adminObject);
 
-      // Redirect after login (admin dashboard route as per your app)
-      navigate("/dashboard", { replace: true });
+      // Redirect to Users (Add User) page after login
+      navigate("/users", { replace: true });
       // or navigate("/admin-dashboard", { replace: true });
     } catch (err) {
       const msg =
