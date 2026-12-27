@@ -2558,7 +2558,7 @@ export default function UserManagementPage() {
                           <FaCalendarAlt />
                           Availability
                         </h3>
-                        {u.role === "society service" && (
+                        {viewDetails.user?.role === "society service" && (
                           <div className="flex items-center gap-1.5">
                             <span className="text-[10px] font-medium" style={{ color: themeColors.text }}>
                               Status:
@@ -2566,10 +2566,11 @@ export default function UserManagementPage() {
                             <button
                               onClick={async () => {
                                 try {
+                                  const vu = viewDetails.user || {};
                                   const isCurrentlyAvailable = viewDetails.availability?.some((s) => s.isAvailable) ?? false;
-                                  const res = await toggleUserAvailabilityApi(u._id || u.id, !isCurrentlyAvailable);
+                                  const res = await toggleUserAvailabilityApi(vu._id || vu.id, !isCurrentlyAvailable);
                                   toast.success(res.message);
-                                  openViewModal(u);
+                                  openViewModal(vu);
                                 } catch (err) {
                                   toast.error(err?.response?.data?.message || err?.message || "Failed to update availability");
                                 }
