@@ -80,6 +80,7 @@ const emptyForm = {
   email: "",
   password: "",
   address: "",
+  flatNumber: "",
   pincode: "",
   role: "society member", // default
   mainCategory: "",
@@ -748,6 +749,7 @@ export default function UserManagementPage() {
       email: user.email || "",
       password: "",
       address: user.address || "",
+      flatNumber: user.flatNumber || "",
       pincode: user.pincode || "",
       role: user.role || "society member",
       mainCategory: matchedMain ? String(matchedMain._id || matchedMain.id) : "",
@@ -1921,6 +1923,31 @@ export default function UserManagementPage() {
                   />
                 </div>
 
+                <div>
+                  <label
+                    htmlFor="flatNumber"
+                    className="block mb-1 text-xs font-semibold uppercase tracking-wide"
+                    style={{ color: themeColors.text }}
+                  >
+                    Flat / Tower / House No. (Optional)
+                  </label>
+                  <input
+                    id="flatNumber"
+                    name="flatNumber"
+                    type="text"
+                    value={form.flatNumber}
+                    onChange={handleInputChange}
+                    placeholder="e.g. Tower A, Flat 402"
+                    className="w-full px-3 py-2 rounded-lg border text-sm focus:outline-none focus:ring-2 transition-all"
+                    style={{
+                      borderColor: themeColors.border,
+                      backgroundColor: themeColors.background,
+                      color: themeColors.text,
+                    }}
+                    disabled={saving}
+                  />
+                </div>
+
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                   <div>
                     <label
@@ -2502,13 +2529,19 @@ export default function UserManagementPage() {
                                 )}
                               </div>
                             )}
-                            {(u.address || u.pincode) && (
+                            {(u.address || u.flatNumber || u.pincode) && (
                               <div
                                 className="flex items-start gap-1"
                                 style={{ color: themeColors.text }}
                               >
                                 <FaMapMarkerAlt className="mt-[2px]" />
                                 <span>
+                                  {u.flatNumber && (
+                                    <>
+                                      <span className="font-semibold">Flat / Tower: {u.flatNumber}</span>
+                                      <br />
+                                    </>
+                                  )}
                                   {u.address && (
                                     <>
                                       {u.address}
