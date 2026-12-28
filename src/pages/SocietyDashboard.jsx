@@ -127,6 +127,21 @@ function getStatusChip(status, themeColors, type = "member") {
   };
 }
 
+const extractDashboardCity = (u) => {
+  if (u?.city && String(u.city).trim()) return String(u.city).trim();
+  const ignoreRe = /^(india|uttar pradesh|up|maharashtra|delhi|new delhi|karnataka|tamil nadu|gujarat|rajasthan|madhya pradesh|bihar|west bengal|haryana|punjab|telangana|andhra pradesh|kerala|odisha|jharkhand|chhattisgarh|assam|uttarakhand|himachal pradesh|goa)$/i;
+  const houseOrNumRe = /^(\d[\d\s\-\/a-z]{0,6}|(flat|house|plot|sector|sec|block|tower|phase|lane|gali|street|ward|room|shop|floor)\b.*)$/i;
+  const addr = String(u?.fullAddress || u?.address || "");
+  const parts = addr.split(",").map((p) => p.trim()).filter(Boolean);
+  for (let i = parts.length - 1; i >= 0; i--) {
+    const seg = parts[i].replace(/\b\d{6}\b/g, "").trim();
+    if (!seg || seg.length < 3) continue;
+    if (ignoreRe.test(seg) || houseOrNumRe.test(seg) || /^\d+$/.test(seg)) continue;
+    return seg;
+  }
+  return "";
+};
+
 export default function SocietyDashboard() {
   const { themeColors } = useTheme();
 
@@ -149,10 +164,11 @@ export default function SocietyDashboard() {
         .filter((u) => u.role === "society member")
         .map((u) => ({
           id: u._id,
-          flatNumber: u.address || "-", // Address is used as flat number for now
+          flatNumber: u.flatNumber || u.address || "-",
           address: u.address || "-",
-          pincode: u.pincode || "-",
-          societyCode: u.societyCode || "",
+          pincode: u.pincode ? String(u.pincode).trim() : "-",
+          city: extractDashboardCity(u),
+          societyCode: u.societyCode ? String(u.societyCode).trim().toUpperCase() : "",
           name: u.fullName,
           phone: u.mobileNumber,
           email: u.email,
@@ -177,7 +193,9 @@ export default function SocietyDashboard() {
           status: u.isBlocked ? "BLOCKED" : (u.isAvailable ? "ON_DUTY" : "OFF_DUTY"), // Or whatever logic you prefer
           lastCheckInAt: u.updatedAt,
           address: u.address || "-",
-          pincode: u.pincode || "-",
+          pincode: u.pincode ? String(u.pincode).trim() : "-",
+          city: extractDashboardCity(u),
+          societyCode: u.societyCode ? String(u.societyCode).trim().toUpperCase() : "",
         }));
 
       setMembers(parsedMembers);
@@ -206,6 +224,8 @@ export default function SocietyDashboard() {
   const [memberStatusFilter, setMemberStatusFilter] = useState("ALL");
   const [memberPlanFilter, setMemberPlanFilter] = useState("ALL");
   const [memberSocietyCodeFilter, setMemberSocietyCodeFilter] = useState("ALL");
+  const [memberPincodeFilter, setMemberPincodeFilter] = useState("ALL");
+  const [memberCityFilter, setMemberCityFilter] = useState("ALL");
   const [memberSort, setMemberSort] = useState("NEWEST");
 
   const societyCodeOptions = useMemo(() => {
@@ -214,10 +234,43 @@ export default function SocietyDashboard() {
     ).sort();
   }, [members]);
 
+  const memberPincodeOptions = useMemo(() => {
+    return Array.from(
+      new Set((members || []).map((m) => (m.pincode && m.pincode !== "-" ? String(m.pincode).trim() : "")).filter(Boolean))
+    ).sort();
+  }, [members]);
+
+  const memberCityOptions = useMemo(() => {
+    return Array.from(
+      new Set((members || []).map((m) => (m.city || "").trim()).filter(Boolean))
+    ).sort();
+  }, [members]);
+
   // filters - Workers
   const [workerSearch, setWorkerSearch] = useState("");
   const [workerStatusFilter, setWorkerStatusFilter] = useState("ALL");
   const [workerTypeFilter, setWorkerTypeFilter] = useState("ALL");
+  const [workerPincodeFilter, setWorkerPincodeFilter] = useState("ALL");
+  const [workerCityFilter, setWorkerCityFilter] = useState("ALL");
+  const [workerSocietyCodeFilter, setWorkerSocietyCodeFilter] = useState("ALL");
+
+  const workerPincodeOptions = useMemo(() => {
+    return Array.from(
+      new Set((workers || []).map((w) => (w.pincode && w.pincode !== "-" ? String(w.pincode).trim() : "")).filter(Boolean))
+    ).sort();
+  }, [workers]);
+
+  const workerCityOptions = useMemo(() => {
+    return Array.from(
+      new Set((workers || []).map((w) => (w.city || "").trim()).filter(Boolean))
+    ).sort();
+  }, [workers]);
+
+  const workerSocietyCodeOptions = useMemo(() => {
+    return Array.from(
+      new Set((workers || []).map((w) => (w.societyCode || "").trim().toUpperCase()).filter(Boolean))
+    ).sort();
+  }, [workers]);
 
   // status update tracking (just for UI demo)
   const [updatingMemberId, setUpdatingMemberId] = useState(null);
@@ -326,6 +379,8 @@ export default function SocietyDashboard() {
     memberStatusFilter !== "ALL" ||
     memberPlanFilter !== "ALL" ||
     memberSocietyCodeFilter !== "ALL" ||
+    memberPincodeFilter !== "ALL" ||
+    memberCityFilter !== "ALL" ||
     memberSort !== "NEWEST";
 
   const resetMemberFilters = () => {
@@ -333,6 +388,8 @@ export default function SocietyDashboard() {
     setMemberStatusFilter("ALL");
     setMemberPlanFilter("ALL");
     setMemberSocietyCodeFilter("ALL");
+    setMemberPincodeFilter("ALL");
+    setMemberCityFilter("ALL");
     setMemberSort("NEWEST");
   };
 
@@ -340,12 +397,18 @@ export default function SocietyDashboard() {
   const hasWorkerFilters =
     Boolean(workerSearch.trim()) ||
     workerStatusFilter !== "ALL" ||
-    workerTypeFilter !== "ALL";
+    workerTypeFilter !== "ALL" ||
+    workerPincodeFilter !== "ALL" ||
+    workerCityFilter !== "ALL" ||
+    workerSocietyCodeFilter !== "ALL";
 
   const resetWorkerFilters = () => {
     setWorkerSearch("");
     setWorkerStatusFilter("ALL");
     setWorkerTypeFilter("ALL");
+    setWorkerPincodeFilter("ALL");
+    setWorkerCityFilter("ALL");
+    setWorkerSocietyCodeFilter("ALL");
   };
 
   // Export handlers
@@ -419,7 +482,7 @@ export default function SocietyDashboard() {
 
       const searchOk =
         !q ||
-        [m.name, m.flatNumber, m.phone, m.email, m.address, m.societyCode]
+        [m.name, m.flatNumber, m.phone, m.email, m.address, m.societyCode, m.pincode, m.city]
           .filter(Boolean)
           .map((v) => String(v).toLowerCase())
           .some((v) => v.includes(q));
@@ -430,6 +493,16 @@ export default function SocietyDashboard() {
           : memberSocietyCodeFilter === "NONE"
             ? !(m.societyCode || "").trim()
             : (m.societyCode || "").trim().toUpperCase() === memberSocietyCodeFilter;
+
+      const pincodeOk =
+        memberPincodeFilter === "ALL"
+          ? true
+          : String(m.pincode || "").trim() === memberPincodeFilter;
+
+      const cityOk =
+        memberCityFilter === "ALL"
+          ? true
+          : (m.city || "").toLowerCase() === memberCityFilter.toLowerCase();
 
       // Plan filter
       let planOk = true;
@@ -454,7 +527,7 @@ export default function SocietyDashboard() {
         }
       }
 
-      return statusOk && searchOk && planOk && societyCodeOk;
+      return statusOk && searchOk && planOk && societyCodeOk && pincodeOk && cityOk;
     });
 
     // Member Sort
@@ -471,11 +544,11 @@ export default function SocietyDashboard() {
     });
 
     return list;
-  }, [members, memberSearch, memberStatusFilter, memberPlanFilter, memberSocietyCodeFilter, memberSort]);
+  }, [members, memberSearch, memberStatusFilter, memberPlanFilter, memberSocietyCodeFilter, memberPincodeFilter, memberCityFilter, memberSort]);
 
   useEffect(() => {
     setMemberPage(1);
-  }, [memberSearch, memberStatusFilter, memberPlanFilter, memberSocietyCodeFilter, memberSort]);
+  }, [memberSearch, memberStatusFilter, memberPlanFilter, memberSocietyCodeFilter, memberPincodeFilter, memberCityFilter, memberSort]);
 
   const paginatedMembers = useMemo(() => {
     const start = (memberPage - 1) * ITEMS_PER_PAGE;
@@ -499,18 +572,35 @@ export default function SocietyDashboard() {
 
       const searchOk =
         !q ||
-        [w.name, w.phone, w.role, w.employeeCode, w.type, w.address]
+        [w.name, w.phone, w.role, w.employeeCode, w.type, w.address, w.pincode, w.city, w.societyCode]
           .filter(Boolean)
           .map((v) => String(v).toLowerCase())
           .some((v) => v.includes(q));
 
-      return statusOk && typeOk && searchOk;
+      const pincodeOk =
+        workerPincodeFilter === "ALL"
+          ? true
+          : String(w.pincode || "").trim() === workerPincodeFilter;
+
+      const cityOk =
+        workerCityFilter === "ALL"
+          ? true
+          : (w.city || "").toLowerCase() === workerCityFilter.toLowerCase();
+
+      const societyCodeOk =
+        workerSocietyCodeFilter === "ALL"
+          ? true
+          : workerSocietyCodeFilter === "NONE"
+            ? !(w.societyCode || "").trim()
+            : (w.societyCode || "").trim().toUpperCase() === workerSocietyCodeFilter;
+
+      return statusOk && typeOk && searchOk && pincodeOk && cityOk && societyCodeOk;
     });
-  }, [workers, workerSearch, workerStatusFilter, workerTypeFilter]);
+  }, [workers, workerSearch, workerStatusFilter, workerTypeFilter, workerPincodeFilter, workerCityFilter, workerSocietyCodeFilter]);
 
   useEffect(() => {
     setWorkerPage(1);
-  }, [workerSearch, workerStatusFilter, workerTypeFilter]);
+  }, [workerSearch, workerStatusFilter, workerTypeFilter, workerPincodeFilter, workerCityFilter, workerSocietyCodeFilter]);
 
   const paginatedWorkers = useMemo(() => {
     const start = (workerPage - 1) * ITEMS_PER_PAGE;
@@ -1000,7 +1090,7 @@ export default function SocietyDashboard() {
                   <input
                     value={memberSearch}
                     onChange={(e) => setMemberSearch(e.target.value)}
-                    placeholder="Search by name, flat no, phone, society code..."
+                    placeholder="Search by name, flat no, phone, pincode, city, society code..."
                     className="w-full pl-8 pr-3 py-2 rounded-lg border text-sm"
                     style={{
                       borderColor: themeColors.border,
@@ -1008,6 +1098,44 @@ export default function SocietyDashboard() {
                       color: themeColors.text,
                     }}
                   />
+                </div>
+                <div className="md:col-span-2">
+                  <select
+                    className="w-full p-2 rounded-lg border text-xs md:text-sm"
+                    style={{
+                      borderColor: themeColors.border,
+                      backgroundColor: themeColors.background,
+                      color: themeColors.text,
+                    }}
+                    value={memberPincodeFilter}
+                    onChange={(e) => setMemberPincodeFilter(e.target.value)}
+                  >
+                    <option value="ALL">All Pincodes</option>
+                    {memberPincodeOptions.map((pin) => (
+                      <option key={pin} value={pin}>
+                        {pin}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="md:col-span-2">
+                  <select
+                    className="w-full p-2 rounded-lg border text-xs md:text-sm"
+                    style={{
+                      borderColor: themeColors.border,
+                      backgroundColor: themeColors.background,
+                      color: themeColors.text,
+                    }}
+                    value={memberCityFilter}
+                    onChange={(e) => setMemberCityFilter(e.target.value)}
+                  >
+                    <option value="ALL">All Cities</option>
+                    {memberCityOptions.map((c) => (
+                      <option key={c} value={c}>
+                        {c}
+                      </option>
+                    ))}
+                  </select>
                 </div>
                 <div className="md:col-span-2">
                   <select
@@ -1386,12 +1514,12 @@ export default function SocietyDashboard() {
 
               {/* Filters Bar */}
               <div className="grid grid-cols-1 md:grid-cols-12 gap-3 mb-4">
-                <div className="md:col-span-6 relative">
+                <div className="md:col-span-4 relative">
                   <FaSearch className="absolute left-3 top-1/2 -translate-y-1/2 opacity-60 text-xs" />
                   <input
                     value={workerSearch}
                     onChange={(e) => setWorkerSearch(e.target.value)}
-                    placeholder="Search by name, role, phone, code, address..."
+                    placeholder="Search by name, phone, pincode, city, society code, address..."
                     className="w-full pl-8 pr-3 py-2 rounded-lg border text-sm"
                     style={{
                       borderColor: themeColors.border,
@@ -1400,7 +1528,65 @@ export default function SocietyDashboard() {
                     }}
                   />
                 </div>
-                <div className="md:col-span-3">
+                <div className="md:col-span-2">
+                  <select
+                    className="w-full p-2 rounded-lg border text-xs md:text-sm"
+                    style={{
+                      borderColor: themeColors.border,
+                      backgroundColor: themeColors.background,
+                      color: themeColors.text,
+                    }}
+                    value={workerPincodeFilter}
+                    onChange={(e) => setWorkerPincodeFilter(e.target.value)}
+                  >
+                    <option value="ALL">All Pincodes</option>
+                    {workerPincodeOptions.map((pin) => (
+                      <option key={pin} value={pin}>
+                        {pin}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="md:col-span-2">
+                  <select
+                    className="w-full p-2 rounded-lg border text-xs md:text-sm"
+                    style={{
+                      borderColor: themeColors.border,
+                      backgroundColor: themeColors.background,
+                      color: themeColors.text,
+                    }}
+                    value={workerCityFilter}
+                    onChange={(e) => setWorkerCityFilter(e.target.value)}
+                  >
+                    <option value="ALL">All Cities</option>
+                    {workerCityOptions.map((c) => (
+                      <option key={c} value={c}>
+                        {c}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="md:col-span-2">
+                  <select
+                    className="w-full p-2 rounded-lg border text-xs md:text-sm"
+                    style={{
+                      borderColor: themeColors.border,
+                      backgroundColor: themeColors.background,
+                      color: themeColors.text,
+                    }}
+                    value={workerSocietyCodeFilter}
+                    onChange={(e) => setWorkerSocietyCodeFilter(e.target.value)}
+                  >
+                    <option value="ALL">All Society Codes</option>
+                    <option value="NONE">No Society Code</option>
+                    {workerSocietyCodeOptions.map((code) => (
+                      <option key={code} value={code}>
+                        {code}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="md:col-span-2">
                   <select
                     className="w-full p-2 rounded-lg border text-xs md:text-sm"
                     style={{
@@ -1419,7 +1605,7 @@ export default function SocietyDashboard() {
                     ))}
                   </select>
                 </div>
-                <div className="md:col-span-3">
+                <div className="md:col-span-2">
                   <select
                     className="w-full p-2 rounded-lg border text-xs md:text-sm"
                     style={{

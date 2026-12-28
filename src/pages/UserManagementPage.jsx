@@ -119,6 +119,7 @@ export default function UserManagementPage() {
   const [filterDateRange, setFilterDateRange] = useState("all"); // all | today | this_week | this_month
   const [filterPincode, setFilterPincode] = useState("all");
   const [filterCity, setFilterCity] = useState("all");
+  const [filterSocietyCode, setFilterSocietyCode] = useState("all");
   const [renewalDays, setRenewalDays] = useState(""); // custom days to go for plan renewal (e.g. 3, 5)
   const [sortBy, setSortBy] = useState("newest"); // newest | oldest | name_asc | name_desc | expiry_soon
 
@@ -203,15 +204,28 @@ export default function UserManagementPage() {
     return Array.from(new Set(pins)).sort();
   }, [users]);
 
+  const societyCodeOptions = useMemo(() => {
+    const codes = (users || [])
+      .map((u) => (u.societyCode ? String(u.societyCode).trim().toUpperCase() : ""))
+      .filter(Boolean);
+    return Array.from(new Set(codes)).sort();
+  }, [users]);
+
   const cityOptions = useMemo(() => {
+    const ignoreRe = /^(india|uttar pradesh|up|maharashtra|delhi|new delhi|karnataka|tamil nadu|gujarat|rajasthan|madhya pradesh|bihar|west bengal|haryana|punjab|telangana|andhra pradesh|kerala|odisha|jharkhand|chhattisgarh|assam|uttarakhand|himachal pradesh|goa)$/i;
+    const houseOrNumRe = /^(\d[\d\s\-\/a-z]{0,6}|(flat|house|plot|sector|sec|block|tower|phase|lane|gali|street|ward|room|shop|floor)\b.*)$/i;
     const cities = (users || [])
       .map((u) => {
         if (u.city && String(u.city).trim()) return String(u.city).trim();
         const addr = String(u.fullAddress || u.address || "");
         const parts = addr.split(",").map((p) => p.trim()).filter(Boolean);
-        if (parts.length >= 2) {
-          const candidate = parts.find((p) => !/^\d{6}$/.test(p) && !/^india$/i.test(p) && !/^uttar pradesh$/i.test(p));
-          return candidate || "";
+        for (let i = parts.length - 1; i >= 0; i--) {
+          let seg = parts[i].replace(/\b\d{6}\b/g, "").trim();
+          if (!seg || seg.length < 3) continue;
+          if (ignoreRe.test(seg)) continue;
+          if (houseOrNumRe.test(seg)) continue;
+          if (/^\d+$/.test(seg)) continue;
+          return seg;
         }
         return "";
       })
@@ -278,6 +292,7 @@ export default function UserManagementPage() {
     filterDateRange,
     filterPincode,
     filterCity,
+    filterSocietyCode,
     renewalDays,
     sortBy,
   ]);
@@ -293,6 +308,7 @@ export default function UserManagementPage() {
     setFilterDateRange("all");
     setFilterPincode("all");
     setFilterCity("all");
+    setFilterSocietyCode("all");
     setRenewalDays("");
     setSortBy("newest");
   };
@@ -369,6 +385,9 @@ export default function UserManagementPage() {
           typeof u.serviceCategory === 'object' ? u.serviceCategory?.name : u.serviceCategory,
           u.registrationID,
           u.pincode,
+          u.city,
+          u.societyCode,
+          u.flatNumber,
           u.address,
           u.isBlocked ? "blocked" : "active",
           u.activePlan || "free",
@@ -461,6 +480,17 @@ export default function UserManagementPage() {
       list = list.filter((u) => String(u.pincode || "").trim() === filterPincode);
     }
 
+    // Society Code filter
+    if (filterSocietyCode !== "all") {
+      if (filterSocietyCode === "none") {
+        list = list.filter((u) => !(u.societyCode || "").trim());
+      } else {
+        list = list.filter(
+          (u) => String(u.societyCode || "").trim().toUpperCase() === filterSocietyCode
+        );
+      }
+    }
+
     // City filter
     if (filterCity !== "all") {
       const targetCity = filterCity.toLowerCase();
@@ -526,6 +556,7 @@ export default function UserManagementPage() {
     filterDateRange,
     filterPincode,
     filterCity,
+    filterSocietyCode,
     renewalDays,
     sortBy,
   ]);
@@ -1217,6 +1248,31 @@ export default function UserManagementPage() {
               {cityOptions.map((city) => (
                 <option key={city} value={city}>
                   {city}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {/* Society Code filter */}
+          <div>
+            <label className="text-[10px] uppercase font-bold opacity-60 mb-0.5 block" style={{ color: themeColors.text }}>
+              Society Code
+            </label>
+            <select
+              value={filterSocietyCode}
+              onChange={(e) => setFilterSocietyCode(e.target.value)}
+              className="w-full px-2 py-1.5 rounded-lg border text-xs"
+              style={{
+                borderColor: themeColors.border,
+                backgroundColor: themeColors.background,
+                color: themeColors.text,
+              }}
+            >
+              <option value="all">All Society Codes</option>
+              <option value="none">No Society Code</option>
+              {societyCodeOptions.map((code) => (
+                <option key={code} value={code}>
+                  {code}
                 </option>
               ))}
             </select>

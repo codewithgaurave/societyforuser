@@ -59,6 +59,15 @@ export default function CommunityPostPage() {
   const [colonyFilter, setColonyFilter] = useState("all");
   const [categoryFilter, setCategoryFilter] = useState("all");
   const [statusFilter, setStatusFilter] = useState("all"); // "all" | "active" | "inactive" | "expired" | "unexpired"
+  const [societyCodeFilter, setSocietyCodeFilter] = useState("");
+  const [pincodeFilter, setPincodeFilter] = useState("");
+  const [cityFilter, setCityFilter] = useState("all");
+
+  const cityOptions = useMemo(() => {
+    return Array.from(
+      new Set((colonies || []).map((c) => (c.city || "").trim()).filter(Boolean))
+    ).sort();
+  }, [colonies]);
 
   // Pagination from backend
   const [currentPage, setCurrentPage] = useState(1);
@@ -111,6 +120,9 @@ export default function CommunityPostPage() {
       if (search.trim()) params.search = search.trim();
       if (colonyFilter !== "all") params.colonyId = colonyFilter;
       if (categoryFilter !== "all") params.type = categoryFilter;
+      if (societyCodeFilter.trim()) params.societyCode = societyCodeFilter.trim().toUpperCase();
+      if (pincodeFilter.trim()) params.pincode = pincodeFilter.trim();
+      if (cityFilter !== "all") params.city = cityFilter;
       
       if (statusFilter === "active") params.isActive = true;
       else if (statusFilter === "inactive") params.isActive = false;
@@ -160,7 +172,7 @@ export default function CommunityPostPage() {
   // Fetch when filters change
   useEffect(() => {
     fetchPosts(1);
-  }, [colonyFilter, categoryFilter, statusFilter]);
+  }, [colonyFilter, categoryFilter, statusFilter, cityFilter]);
 
   const getCategoryLabel = (post) => {
     const raw = (post?.type || post?.category || "").trim();
@@ -423,6 +435,61 @@ export default function CommunityPostPage() {
               <option value="inactive">Inactive / Hidden</option>
               <option value="expired">Auto-Expired Only (&gt; {autoDeleteHours}h)</option>
               <option value="unexpired">Unexpired Only (&le; {autoDeleteHours}h)</option>
+            </select>
+          </div>
+        </div>
+
+        {/* Location / Society Code Filters Row */}
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
+          <form onSubmit={handleSearchSubmit} className="flex gap-2">
+            <input
+              type="text"
+              value={societyCodeFilter}
+              onChange={(e) => setSocietyCodeFilter(e.target.value.toUpperCase())}
+              placeholder="Filter by Society Code (e.g. LKOCG301)"
+              className="w-full px-3 py-2 text-xs rounded-lg border focus:outline-none focus:ring-1"
+              style={{ borderColor: themeColors.border, backgroundColor: themeColors.background, color: themeColors.text }}
+            />
+            <button
+              type="submit"
+              className="px-3 py-2 text-xs font-semibold rounded-lg border hover:opacity-80"
+              style={{ borderColor: themeColors.border, backgroundColor: themeColors.background, color: themeColors.text }}
+            >
+              Apply
+            </button>
+          </form>
+
+          <form onSubmit={handleSearchSubmit} className="flex gap-2">
+            <input
+              type="text"
+              value={pincodeFilter}
+              onChange={(e) => setPincodeFilter(e.target.value)}
+              placeholder="Filter by Pincode (e.g. 226030)"
+              className="w-full px-3 py-2 text-xs rounded-lg border focus:outline-none focus:ring-1"
+              style={{ borderColor: themeColors.border, backgroundColor: themeColors.background, color: themeColors.text }}
+            />
+            <button
+              type="submit"
+              className="px-3 py-2 text-xs font-semibold rounded-lg border hover:opacity-80"
+              style={{ borderColor: themeColors.border, backgroundColor: themeColors.background, color: themeColors.text }}
+            >
+              Apply
+            </button>
+          </form>
+
+          <div>
+            <select
+              value={cityFilter}
+              onChange={(e) => setCityFilter(e.target.value)}
+              className="w-full px-3 py-2 text-xs rounded-lg border focus:outline-none focus:ring-1"
+              style={{ borderColor: themeColors.border, backgroundColor: themeColors.background, color: themeColors.text }}
+            >
+              <option value="all">All Cities</option>
+              {cityOptions.map((c) => (
+                <option key={c} value={c}>
+                  {c}
+                </option>
+              ))}
             </select>
           </div>
         </div>
