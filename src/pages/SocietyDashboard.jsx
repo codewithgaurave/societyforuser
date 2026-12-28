@@ -27,6 +27,18 @@ import { useTheme } from "../context/ThemeContext";
 import { listUsers, updateUserBlockStatus } from "../apis/users";
 import { toggleUserAvailabilityApi } from "../apis/availability";
 import EmployeeSheetModal from "../components/EmployeeSheetModal";
+import { MapContainer, TileLayer, CircleMarker, Popup, useMap } from "react-leaflet";
+import "leaflet/dist/leaflet.css";
+
+function MapFlyTo({ center, zoom }) {
+  const map = useMap();
+  useEffect(() => {
+    if (center && Array.isArray(center) && center.length === 2) {
+      map.flyTo(center, zoom || 13, { duration: 0.7 });
+    }
+  }, [center, zoom, map]);
+  return null;
+}
 
 // Removed dummy data arrays
 
@@ -178,6 +190,8 @@ export default function SocietyDashboard() {
           createdAt: u.createdAt,
           activePlan: u.activePlan,
           planExpiryDate: u.planExpiryDate,
+          lat: Array.isArray(u.location?.coordinates) && u.location.coordinates.length === 2 && Number(u.location.coordinates[1]) !== 0 ? Number(u.location.coordinates[1]) : null,
+          lng: Array.isArray(u.location?.coordinates) && u.location.coordinates.length === 2 && Number(u.location.coordinates[0]) !== 0 ? Number(u.location.coordinates[0]) : null,
         }));
         
       const parsedWorkers = allUsers
@@ -196,6 +210,8 @@ export default function SocietyDashboard() {
           pincode: u.pincode ? String(u.pincode).trim() : "-",
           city: extractDashboardCity(u),
           societyCode: u.societyCode ? String(u.societyCode).trim().toUpperCase() : "",
+          lat: Array.isArray(u.location?.coordinates) && u.location.coordinates.length === 2 && Number(u.location.coordinates[1]) !== 0 ? Number(u.location.coordinates[1]) : null,
+          lng: Array.isArray(u.location?.coordinates) && u.location.coordinates.length === 2 && Number(u.location.coordinates[0]) !== 0 ? Number(u.location.coordinates[0]) : null,
         }));
 
       setMembers(parsedMembers);
@@ -211,7 +227,10 @@ export default function SocietyDashboard() {
 
   const [activeTab, setActiveTab] = useState("members"); // "members" | "workers" | "map"
   const [isEmployeeSheetOpen, setIsEmployeeSheetOpen] = useState(false);
-  const [mapSearch, setMapSearch] = useState("Lucknow, Uttar Pradesh, India");
+  const [mapSearch, setMapSearch] = useState("");
+  const [mapRoleFilter, setMapRoleFilter] = useState("ALL"); // "ALL" | "Member" | "Worker"
+  const [mapCenter, setMapCenter] = useState([26.8467, 80.9462]); // Lucknow default
+  const [mapZoom, setMapZoom] = useState(11);
   const [selectedMapTarget, setSelectedMapTarget] = useState(null);
 
   // pagination
@@ -1817,7 +1836,44 @@ export default function SocietyDashboard() {
             </>
           )}
 
-          {activeTab === "map" && (
+          {activeTab === "map" && (() => {
+            const allMapUsers = [
+              ...members.map((m) => ({ ...m, roleType: "Member" })),
+              ...workers.map((w) => ({ ...w, roleType: "Worker" })),
+            ];
+            const qMap = mapSearch.trim().toLowerCase();
+            const filteredMapUsers = allMapUsers.filter((item) => {
+              if (mapRoleFilter !== "ALL" && item.roleType !== mapRoleFilter) return false;
+              if (!qMap) return true;
+              return [
+                item.name,
+                item.phone,
+                item.address,
+                item.pincode,
+                item.city,
+                item.societyCode,
+                item.type,
+              ]
+                .filter(Boolean)
+                .map((v) => String(v).toLowerCase())
+                .some((v) => v.includes(qMap));
+            });
+            const mapPins = filteredMapUsers.filter(
+              (item) => typeof item.lat === "number" && typeof item.lng === "number"
+            );
+            const memberPinCount = mapPins.filter((p) => p.roleType === "Member").length;
+            const workerPinCount = mapPins.filter((p) => p.roleType === "Worker").length;
+
+            const QUICK_HUBS = [
+              { label: "Lucknow, UP", coords: [26.8467, 80.9462], zoom: 11, query: "" },
+              { label: "Celebrity Greens, Golf City", coords: [26.7885, 81.0125], zoom: 14, query: "Celebrity Greens" },
+              { label: "Gomti Nagar", coords: [26.8518, 81.0063], zoom: 13, query: "Gomti Nagar" },
+              { label: "Aliganj", coords: [26.8935, 80.9433], zoom: 13, query: "Aliganj" },
+              { label: "Delhi NCR", coords: [28.6139, 77.2090], zoom: 11, query: "Delhi" },
+              { label: "Bengaluru", coords: [12.9716, 77.5946], zoom: 11, query: "Bengaluru" },
+            ];
+
+            return (
             <div className="space-y-4">
               {/* Map Controls */}
               <div className="flex flex-col md:flex-row gap-3 items-stretch md:items-center justify-between">
@@ -1826,7 +1882,7 @@ export default function SocietyDashboard() {
                   <input
                     value={mapSearch}
                     onChange={(e) => setMapSearch(e.target.value)}
-                    placeholder="Search society, colony, sector, or city on Google Maps..."
+                    placeholder="Filter pins by name, phone, pincode, city, society code, or area..."
                     className="w-full pl-8 pr-3 py-2 rounded-lg border text-sm"
                     style={{
                       borderColor: themeColors.border,
@@ -1835,13 +1891,27 @@ export default function SocietyDashboard() {
                     }}
                   />
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <select
+                    value={mapRoleFilter}
+                    onChange={(e) => setMapRoleFilter(e.target.value)}
+                    className="px-3 py-2 rounded-lg border text-xs font-semibold"
+                    style={{
+                      borderColor: themeColors.border,
+                      backgroundColor: themeColors.background,
+                      color: themeColors.text,
+                    }}
+                  >
+                    <option value="ALL">All Pins ({mapPins.length})</option>
+                    <option value="Member">Members Only</option>
+                    <option value="Worker">Providers Only</option>
+                  </select>
                   <button
                     type="button"
                     onClick={() =>
                       window.open(
                         `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
-                          mapSearch
+                          mapSearch || `${mapCenter[0]},${mapCenter[1]}`
                         )}`,
                         "_blank"
                       )
@@ -1853,87 +1923,159 @@ export default function SocietyDashboard() {
                 </div>
               </div>
 
-              {/* Quick City / Location Chips */}
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="text-xs font-semibold opacity-60 flex items-center gap-1" style={{ color: themeColors.text }}>
-                  <FaMapMarkerAlt className="text-xs text-red-500" /> Quick Hubs:
-                </span>
-                {["Lucknow, Uttar Pradesh", "Delhi, NCR", "Bengaluru, Karnataka", "Celebrity Greens, Golf City", "Gomti Nagar", "Aliganj"].map((loc) => (
-                  <button
-                    key={loc}
-                    type="button"
-                    onClick={() => {
-                      setMapSearch(loc);
-                      setSelectedMapTarget(null);
-                    }}
-                    className={`px-2.5 py-1 rounded-full text-xs font-medium border transition-all ${
-                      mapSearch === loc ? "bg-blue-600 text-white border-blue-600 shadow-sm" : "opacity-80 hover:opacity-100"
-                    }`}
-                    style={{
-                      backgroundColor: mapSearch === loc ? themeColors.primary : themeColors.background,
-                      color: mapSearch === loc ? "#fff" : themeColors.text,
-                      borderColor: themeColors.border,
-                    }}
-                  >
-                    {loc}
-                  </button>
-                ))}
+              {/* Pin Legend + Quick City / Location Chips */}
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-xs font-semibold opacity-60 flex items-center gap-1" style={{ color: themeColors.text }}>
+                    <FaMapMarkerAlt className="text-xs text-red-500" /> Quick Hubs:
+                  </span>
+                  {QUICK_HUBS.map((hub) => (
+                    <button
+                      key={hub.label}
+                      type="button"
+                      onClick={() => {
+                        setMapCenter(hub.coords);
+                        setMapZoom(hub.zoom);
+                        setMapSearch(hub.query);
+                        setSelectedMapTarget(null);
+                      }}
+                      className="px-2.5 py-1 rounded-full text-xs font-medium border transition-all opacity-85 hover:opacity-100"
+                      style={{
+                        backgroundColor: themeColors.background,
+                        color: themeColors.text,
+                        borderColor: themeColors.border,
+                      }}
+                    >
+                      {hub.label}
+                    </button>
+                  ))}
+                </div>
+                <div className="flex items-center gap-3 text-xs font-semibold" style={{ color: themeColors.text }}>
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="w-2.5 h-2.5 rounded-full bg-blue-600 inline-block" /> Members ({memberPinCount})
+                  </span>
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="w-2.5 h-2.5 rounded-full bg-orange-600 inline-block" /> Providers ({workerPinCount})
+                  </span>
+                </div>
               </div>
 
-              {/* Embedded Google Map */}
-              <div className="w-full rounded-2xl overflow-hidden border shadow-inner relative" style={{ borderColor: themeColors.border, height: "460px" }}>
-                <iframe
-                  title="Google Live Map Overview"
-                  width="100%"
-                  height="100%"
-                  style={{ border: 0 }}
-                  loading="lazy"
-                  allowFullScreen
-                  referrerPolicy="no-referrer-when-downgrade"
-                  src={`https://maps.google.com/maps?q=${encodeURIComponent(mapSearch)}&z=14&output=embed`}
-                />
+              {/* Live Interactive Map with Google Maps Tiles & User Pins */}
+              <div className="w-full rounded-2xl overflow-hidden border shadow-inner relative" style={{ borderColor: themeColors.border, height: "480px", zIndex: 1 }}>
+                <MapContainer
+                  center={mapCenter}
+                  zoom={mapZoom}
+                  style={{ width: "100%", height: "100%" }}
+                  scrollWheelZoom={true}
+                >
+                  <MapFlyTo center={mapCenter} zoom={mapZoom} />
+                  <TileLayer
+                    url="https://mt1.google.com/vt/lyrs=m&x={x}&y={y}&z={z}"
+                    attribution="&copy; Google Maps"
+                  />
+                  {mapPins.map((pin) => {
+                    const isMember = pin.roleType === "Member";
+                    return (
+                      <CircleMarker
+                        key={`${pin.roleType}-${pin.id}`}
+                        center={[pin.lat, pin.lng]}
+                        radius={7}
+                        pathOptions={{
+                          color: "#ffffff",
+                          weight: 1.5,
+                          fillColor: isMember ? "#2563EB" : "#EA580C",
+                          fillOpacity: 0.9,
+                        }}
+                      >
+                        <Popup>
+                          <div className="text-xs space-y-1 min-w-[180px]">
+                            <div className="font-bold text-slate-900">{pin.name}</div>
+                            <div className="font-semibold" style={{ color: isMember ? "#2563EB" : "#EA580C" }}>
+                              {isMember ? "Society Member" : `Provider (${pin.type || "Service"})`}
+                            </div>
+                            {pin.phone && <div>Phone: {pin.phone}</div>}
+                            {pin.societyCode && <div>Society Code: {pin.societyCode}</div>}
+                            {pin.pincode && pin.pincode !== "-" && <div>Pincode: {pin.pincode}</div>}
+                            {pin.address && pin.address !== "-" && (
+                              <div className="text-slate-600">{pin.address}</div>
+                            )}
+                            <a
+                              href={`https://www.google.com/maps?q=${pin.lat},${pin.lng}`}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="inline-block mt-1 text-blue-600 underline font-semibold"
+                            >
+                              Open in Google Maps ↗
+                            </a>
+                          </div>
+                        </Popup>
+                      </CircleMarker>
+                    );
+                  })}
+                </MapContainer>
               </div>
 
               {/* Member & Worker Quick Location Directory */}
               <div className="rounded-xl border p-4" style={{ borderColor: themeColors.border, backgroundColor: themeColors.background }}>
                 <h4 className="text-xs font-bold uppercase tracking-wider mb-2 flex items-center gap-1.5" style={{ color: themeColors.text }}>
-                  <FaMapMarkerAlt className="text-red-500" /> Locate Members & Workers on Map
+                  <FaMapMarkerAlt className="text-red-500" /> Locate Members & Providers on Map ({filteredMapUsers.length} matched, {mapPins.length} with GPS pins)
                 </h4>
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5 max-h-[220px] overflow-y-auto pr-1">
-                  {[...members.map(m => ({ ...m, roleType: 'Member' })), ...workers.map(w => ({ ...w, roleType: 'Worker' }))]
-                    .filter(item => item.address && item.address !== "-")
-                    .slice(0, 15)
-                    .map((item, idx) => (
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5 max-h-[240px] overflow-y-auto pr-1">
+                  {filteredMapUsers
+                    .filter((item) => (typeof item.lat === "number" && typeof item.lng === "number") || (item.address && item.address !== "-"))
+                    .sort((a, b) => (typeof b.lat === "number" ? 1 : 0) - (typeof a.lat === "number" ? 1 : 0))
+                    .slice(0, 30)
+                    .map((item, idx) => {
+                      const hasGps = typeof item.lat === "number" && typeof item.lng === "number";
+                      return (
                       <div
                         key={idx}
                         className="p-2.5 rounded-lg border flex items-center justify-between text-xs cursor-pointer hover:shadow-sm transition-all"
                         style={{
-                          borderColor: themeColors.border,
+                          borderColor: selectedMapTarget === item.id ? themeColors.primary : themeColors.border,
                           backgroundColor: themeColors.surface,
                           color: themeColors.text,
                         }}
                         onClick={() => {
-                          const targetLoc = `${item.address}${item.pincode && item.pincode !== '-' ? `, ${item.pincode}` : ''}`;
-                          setMapSearch(targetLoc);
-                          setSelectedMapTarget(item.name);
+                          setSelectedMapTarget(item.id);
+                          if (hasGps) {
+                            setMapCenter([item.lat, item.lng]);
+                            setMapZoom(16);
+                          } else {
+                            window.open(
+                              `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
+                                `${item.address}${item.pincode && item.pincode !== "-" ? `, ${item.pincode}` : ""}`
+                              )}`,
+                              "_blank"
+                            );
+                          }
                         }}
                       >
                         <div className="overflow-hidden pr-2">
-                          <p className="font-semibold truncate">{item.name} <span className="opacity-60 text-[10px]">({item.roleType})</span></p>
+                          <p className="font-semibold truncate">
+                            {item.name}{" "}
+                            <span className="opacity-65 text-[10px]">
+                              ({item.roleType === "Member" ? "Member" : item.type || "Provider"})
+                            </span>
+                          </p>
                           <p className="opacity-70 text-[10.5px] truncate">{item.address}</p>
                         </div>
                         <button
                           type="button"
-                          className="shrink-0 px-2 py-1 rounded bg-blue-50 text-blue-600 text-[10px] font-semibold hover:bg-blue-100"
+                          className={`shrink-0 px-2 py-1 rounded text-[10px] font-semibold ${
+                            hasGps ? "bg-blue-50 text-blue-600 hover:bg-blue-100" : "bg-gray-100 text-gray-600"
+                          }`}
                         >
-                          Pin Map
+                          {hasGps ? "Pin Map" : "Search ↗"}
                         </button>
                       </div>
-                    ))}
+                      );
+                    })}
                 </div>
               </div>
             </div>
-          )}
+            );
+          })()}
         </div>
       </div>
     </div>
