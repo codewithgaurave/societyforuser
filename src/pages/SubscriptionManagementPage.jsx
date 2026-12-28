@@ -170,19 +170,26 @@ export default function SubscriptionManagementPage() {
   }, [subscriptions]);
 
   const filteredSubs = subscriptions.filter((sub) => {
-    const searchLower = search.toLowerCase();
-    const userName = sub.user?.fullName?.toLowerCase() || "";
-    const userPhone = sub.user?.mobileNumber || "";
-    const empCodeStr = (sub.empCode || "").toLowerCase();
-    const empNameStr = (sub.onboardedBy?.name || "").toLowerCase();
-    const statusStr = (sub.status || "").toLowerCase();
+    const searchLower = search.trim().toLowerCase();
+    const userName = String(sub.user?.fullName ?? "").toLowerCase();
+    const userPhone = String(sub.user?.mobileNumber ?? "").toLowerCase();
+    const empCodeStr = String(sub.empCode ?? "").toLowerCase();
+    const empNameStr = String(sub.onboardedBy?.name ?? "").toLowerCase();
+    const statusStr = String(sub.status ?? "").toLowerCase();
+    const planStr = String(sub.plan ?? "").toLowerCase();
+    const societyCodeStr = String(sub.user?.societyCode ?? "").toLowerCase();
+    const pincodeStr = String(sub.user?.pincode ?? "").toLowerCase();
 
     const matchesSearch =
+      !searchLower ||
       userName.includes(searchLower) ||
       userPhone.includes(searchLower) ||
       empCodeStr.includes(searchLower) ||
       empNameStr.includes(searchLower) ||
-      statusStr.includes(searchLower);
+      statusStr.includes(searchLower) ||
+      planStr.includes(searchLower) ||
+      societyCodeStr.includes(searchLower) ||
+      pincodeStr.includes(searchLower);
 
     const matchesPlan = filterPlan === "all" ? true : sub.plan === filterPlan;
     const matchesStatus = filterStatus === "all" ? true : statusStr === filterStatus;
