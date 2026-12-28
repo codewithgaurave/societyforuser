@@ -27,3 +27,8 @@ export const updateMyAdminCredentialsApi = async ({
   });
   return data;
 };
+
+export const verifyUserPanelLockKeyApi = async (code) => {
+  const { data } = await http.post("/api/admin/verify-user-panel-lock-key", { code });
+  return data;
+};

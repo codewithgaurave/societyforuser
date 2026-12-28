@@ -1,4 +1,5 @@
 import { createContext, useContext, useState } from "react";
+import { verifyUserPanelLockKeyApi } from "../apis/auth";
 
 const PanelLockContext = createContext();
 
@@ -25,21 +26,42 @@ export const PanelLockProvider = ({ children }) => {
     }
   };
 
-  const unlockSection = (path, enteredCode) => {
-    const expected =
-      (typeof localStorage !== "undefined" &&
-        localStorage.getItem("hoodly_panel_unlock_code")) ||
-      DEFAULT_UNLOCK_CODE;
-    if (String(enteredCode || "").trim().toUpperCase() === expected.toUpperCase()) {
-      setUnlockedPaths((prev) => {
-        if (prev.includes(path)) return prev;
-        const next = [...prev, path];
-        persistPaths(next);
-        return next;
-      });
-      return { success: true };
+  const unlockSection = async (path, enteredCode) => {
+    const clean = String(enteredCode || "").trim();
+    if (!clean) {
+      return { success: false, error: "Please enter unlock code." };
     }
-    return { success: false, error: "Invalid unlock code. Please contact Admin." };
+    try {
+      const res = await verifyUserPanelLockKeyApi(clean);
+      if (res?.valid) {
+        setUnlockedPaths((prev) => {
+          if (prev.includes(path)) return prev;
+          const next = [...prev, path];
+          persistPaths(next);
+          return next;
+        });
+        return { success: true };
+      }
+      return { success: false, error: res?.message || "Invalid unlock code. Please contact Admin." };
+    } catch (err) {
+      if (err?.response?.status === 403 || err?.response?.status === 400) {
+        return {
+          success: false,
+          error: err?.response?.data?.message || "Invalid unlock code. Please contact Admin.",
+        };
+      }
+      // Fallback only if server route is unreachable
+      if (clean.toUpperCase() === DEFAULT_UNLOCK_CODE.toUpperCase()) {
+        setUnlockedPaths((prev) => {
+          if (prev.includes(path)) return prev;
+          const next = [...prev, path];
+          persistPaths(next);
+          return next;
+        });
+        return { success: true };
+      }
+      return { success: false, error: "Invalid unlock code. Please contact Admin." };
+    }
   };
 
   const lockSection = (path) => {

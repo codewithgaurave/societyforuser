@@ -26,9 +26,9 @@ const LockGuard = ({ path, children }) => {
     return children;
   }
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
-    const res = unlockSection(path, code);
+    const res = await unlockSection(path, code);
     if (!res.success) {
       setError(res.error);
     } else {

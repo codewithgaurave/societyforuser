@@ -553,9 +553,9 @@ const Header = memo(({
               Enter the Admin Unlock Code to unlock <strong>only this section</strong>. All other sections will remain locked.
             </p>
             <form
-              onSubmit={(e) => {
+              onSubmit={async (e) => {
                 e.preventDefault();
-                const res = unlockSection(targetLockKey, unlockCodeInput);
+                const res = await unlockSection(targetLockKey, unlockCodeInput);
                 if (res.success) {
                   setIsUnlockModalOpen(false);
                   setUnlockCodeInput("");
