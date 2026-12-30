@@ -15,3 +15,17 @@ export const toggleUserAvailabilityApi = async (userId, isAvailable) => {
   const { data } = await http.patch(`/api/availability/admin/toggle/${userId}`, { isAvailable });
   return data;
 };
+
+// ADMIN ONLY: Add availability slot for a provider
+// POST /api/availability/admin/user/:userId
+export const adminAddAvailabilityApi = async (userId, payload) => {
+  const { data } = await http.post(`/api/availability/admin/user/${userId}`, payload);
+  return data;
+};
+
+// ADMIN ONLY: Delete availability slot
+// DELETE /api/availability/admin/:id
+export const adminDeleteAvailabilityApi = async (id) => {
+  const { data } = await http.delete(`/api/availability/admin/${id}`);
+  return data;
+};

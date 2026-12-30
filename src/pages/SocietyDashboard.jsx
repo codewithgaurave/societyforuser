@@ -1783,6 +1783,16 @@ export default function SocietyDashboard() {
                                   Updating...
                                 </span>
                               )}
+                              <a
+                                href={`/availability?q=${encodeURIComponent(w.phone || w.name || "")}`}
+                                className="px-2 py-1 rounded-md border text-[10px] font-semibold hover:opacity-80"
+                                style={{
+                                  borderColor: themeColors.border,
+                                  color: themeColors.primary,
+                                }}
+                              >
+                                + Availability
+                              </a>
                             </div>
                           </td>
                         </tr>

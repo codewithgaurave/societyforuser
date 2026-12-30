@@ -11,15 +11,27 @@ import {
   FaCheck,
   FaTimes,
   FaPhoneAlt,
+  FaPlus,
+  FaTrash,
+  FaUsers,
 } from "react-icons/fa";
 import { toast } from "sonner";
 import { useTheme } from "../context/ThemeContext";
-import { listAvailability, toggleUserAvailabilityApi } from "../apis/availability";
+import {
+  listAvailability,
+  toggleUserAvailabilityApi,
+  adminAddAvailabilityApi,
+  adminDeleteAvailabilityApi,
+} from "../apis/availability";
+import { listUsers } from "../apis/users";
+import { listColonies } from "../apis/colonies";
+import { listServiceCategories } from "../apis/serviceCategory";
 
 const fmtDateOnly = (d) => {
   if (!d) return "-";
   try {
     const dt = new Date(d);
+    if (Number.isNaN(dt.getTime())) return "-";
     return dt.toLocaleDateString();
   } catch {
     return "-";
@@ -30,6 +42,7 @@ const fmtDateTime = (d) => {
   if (!d) return "-";
   try {
     const dt = new Date(d);
+    if (Number.isNaN(dt.getTime())) return "-";
     return `${dt.toLocaleDateString()} ${dt.toLocaleTimeString([], {
       hour: "2-digit",
       minute: "2-digit",
@@ -42,27 +55,68 @@ const fmtDateTime = (d) => {
 export default function AvailabilityPage() {
   const { themeColors } = useTheme();
 
+  const [activeTab, setActiveTab] = useState("providers"); // "providers" | "slots"
   const [items, setItems] = useState([]);
+  const [providers, setProviders] = useState([]);
+  const [colonies, setColonies] = useState([]);
+  const [categories, setCategories] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
-  const [search, setSearch] = useState("");
-  const [filterCategory, setFilterCategory] = useState("all");
-  const [filterTatkal, setFilterTatkal] = useState("all"); // all | yes | no
-  const [filterStatus, setFilterStatus] = useState("all"); // all | available | unavailable
+  // Shared / Providers filters
+  const [providerSearch, setProviderSearch] = useState(
+    () => new URLSearchParams(window.location.search).get("q") || ""
+  );
+  const [providerPincode, setProviderPincode] = useState("all");
+  const [providerCategory, setProviderCategory] = useState("all");
+  const [providerAvailFilter, setProviderAvailFilter] = useState("all"); // all | has_slots | no_slots | available
+  const [providerPage, setProviderPage] = useState(1);
+  const PROVIDERS_PER_PAGE = 15;
 
-  // ===== LOAD DATA =====
-  const loadAvailability = async () => {
+  // Slots filters
+  const [search, setSearch] = useState("");
+  const [filterPincode, setFilterPincode] = useState("all");
+  const [filterCategory, setFilterCategory] = useState("all");
+  const [filterTatkal, setFilterTatkal] = useState("all");
+  const [filterStatus, setFilterStatus] = useState("all");
+
+  // Add Availability Modal state
+  const [addModalOpen, setAddModalOpen] = useState(false);
+  const [selectedProvider, setSelectedProvider] = useState(null);
+  const [savingSlot, setSavingSlot] = useState(false);
+  const [colonySearch, setColonySearch] = useState("");
+  const [slotForm, setSlotForm] = useState({
+    availabilityType: "always",
+    date: "",
+    startDate: "",
+    endDate: "",
+    startTime: "09:00",
+    endTime: "21:00",
+    pincode: "",
+    address: "",
+    notes: "",
+    isAvailable: true,
+    colonyIds: [],
+  });
+
+  const loadData = async () => {
     try {
       setLoading(true);
       setError("");
-      const list = await listAvailability();
-      setItems(list || []);
+      const [availRes, usersRes, coloniesRes, catsRes] = await Promise.all([
+        listAvailability(),
+        listUsers().catch(() => []),
+        listColonies().catch(() => []),
+        listServiceCategories().catch(() => []),
+      ]);
+      setItems(availRes || []);
+      const allUsers = Array.isArray(usersRes) ? usersRes : usersRes?.users || [];
+      setProviders(allUsers.filter((u) => u.role === "society service"));
+      setColonies(Array.isArray(coloniesRes) ? coloniesRes : coloniesRes?.colonies || []);
+      setCategories(Array.isArray(catsRes) ? catsRes : catsRes?.categories || []);
     } catch (err) {
       const msg =
-        err?.response?.data?.message ||
-        err?.message ||
-        "Failed to load availability.";
+        err?.response?.data?.message || err?.message || "Failed to load availability.";
       setError(msg);
       toast.error(msg);
     } finally {
@@ -71,17 +125,137 @@ export default function AvailabilityPage() {
   };
 
   useEffect(() => {
-    loadAvailability();
+    loadData();
   }, []);
 
-  // unique service categories
-  const serviceCategories = useMemo(() => {
-    const cats =
-      items?.map((a) => a.user?.serviceCategory).filter(Boolean) ?? [];
-    return Array.from(new Set(cats));
+  const categoryNameMap = useMemo(() => {
+    const map = {};
+    (categories || []).forEach((c) => {
+      if (c?._id) map[String(c._id)] = c.name;
+    });
+    return map;
+  }, [categories]);
+
+  const resolveCatName = (cat) => {
+    if (!cat) return "-";
+    if (typeof cat === "object") return cat.name || "-";
+    return categoryNameMap[String(cat)] || String(cat);
+  };
+
+  // Map userId -> availability slots
+  const slotsByUserId = useMemo(() => {
+    const map = {};
+    (items || []).forEach((a) => {
+      const uid = String(a.user?._id || a.user?.id || a.user || "");
+      if (!uid) return;
+      if (!map[uid]) map[uid] = [];
+      map[uid].push(a);
+    });
+    return map;
   }, [items]);
 
-  // ===== FILTERED LIST =====
+  const providerPincodes = useMemo(() => {
+    const set = new Set();
+    providers.forEach((p) => {
+      if (p.pincode) set.add(String(p.pincode).trim());
+    });
+    return Array.from(set).sort();
+  }, [providers]);
+
+  const providerCategories = useMemo(() => {
+    const set = new Set();
+    providers.forEach((p) => {
+      const name = resolveCatName(p.serviceCategory);
+      if (name && name !== "-") set.add(name);
+    });
+    return Array.from(set).sort();
+  }, [providers, categoryNameMap]);
+
+  const filteredProviders = useMemo(() => {
+    const q = providerSearch.trim().toLowerCase();
+    return providers.filter((p) => {
+      const uid = String(p._id || p.id);
+      const userSlots = slotsByUserId[uid] || [];
+      const catName = resolveCatName(p.serviceCategory);
+
+      if (q) {
+        const parts = [
+          p.fullName,
+          p.mobileNumber,
+          p.whatsappNumber,
+          p.registrationID,
+          p.pincode,
+          p.address,
+          p.societyCode,
+          catName,
+        ]
+          .filter(Boolean)
+          .map((v) => String(v).toLowerCase());
+        if (!parts.some((v) => v.includes(q))) return false;
+      }
+
+      if (providerPincode !== "all" && String(p.pincode || "").trim() !== providerPincode) {
+        return false;
+      }
+
+      if (providerCategory !== "all" && catName !== providerCategory) {
+        return false;
+      }
+
+      if (providerAvailFilter === "has_slots" && userSlots.length === 0) return false;
+      if (providerAvailFilter === "no_slots" && userSlots.length > 0) return false;
+      if (
+        providerAvailFilter === "available" &&
+        !userSlots.some((s) => s.isAvailable)
+      ) {
+        return false;
+      }
+
+      return true;
+    });
+  }, [
+    providers,
+    providerSearch,
+    providerPincode,
+    providerCategory,
+    providerAvailFilter,
+    slotsByUserId,
+    categoryNameMap,
+  ]);
+
+  useEffect(() => {
+    setProviderPage(1);
+  }, [providerSearch, providerPincode, providerCategory, providerAvailFilter]);
+
+  const providerTotalPages = Math.max(
+    1,
+    Math.ceil(filteredProviders.length / PROVIDERS_PER_PAGE)
+  );
+  const paginatedProviders = useMemo(() => {
+    const start = (providerPage - 1) * PROVIDERS_PER_PAGE;
+    return filteredProviders.slice(start, start + PROVIDERS_PER_PAGE);
+  }, [filteredProviders, providerPage]);
+
+  // Slots tab memos
+  const slotPincodes = useMemo(() => {
+    const set = new Set();
+    items.forEach((a) => {
+      if (a.pincode) set.add(String(a.pincode).trim());
+      if (a.user?.pincode) set.add(String(a.user.pincode).trim());
+      (a.colonies || []).forEach((c) => {
+        if (c.pincode) set.add(String(c.pincode).trim());
+      });
+    });
+    return Array.from(set).sort();
+  }, [items]);
+
+  const serviceCategories = useMemo(() => {
+    const cats = items
+      .map((a) => resolveCatName(a.user?.serviceCategory))
+      .filter((n) => n && n !== "-");
+    return Array.from(new Set(cats)).sort();
+  }, [items, categoryNameMap]);
+
   const filteredItems = useMemo(() => {
     let list = items || [];
     const q = search.trim().toLowerCase();
@@ -89,18 +263,20 @@ export default function AvailabilityPage() {
     if (q) {
       list = list.filter((a) => {
         const u = a.user || {};
-        const colonies = a.colonies || [];
+        const cols = a.colonies || [];
         const textParts = [
           u.fullName,
           u.mobileNumber,
           u.role,
-          u.serviceCategory,
+          resolveCatName(u.serviceCategory),
+          a.pincode,
+          u.pincode,
+          a.address,
           a.notes,
-          ...colonies.map((c) => c.name),
-          ...colonies.map((c) => c.city),
-          ...colonies.map((c) => c.pincode),
+          ...cols.map((c) => c.name),
+          ...cols.map((c) => c.city),
+          ...cols.map((c) => c.pincode),
         ];
-
         return textParts
           .filter(Boolean)
           .map((v) => String(v).toLowerCase())
@@ -108,9 +284,22 @@ export default function AvailabilityPage() {
       });
     }
 
+    if (filterPincode !== "all") {
+      list = list.filter((a) => {
+        const pins = [
+          a.pincode,
+          a.user?.pincode,
+          ...(a.colonies || []).map((c) => c.pincode),
+        ]
+          .filter(Boolean)
+          .map((p) => String(p).trim());
+        return pins.includes(filterPincode);
+      });
+    }
+
     if (filterCategory !== "all") {
       list = list.filter(
-        (a) => (a.user?.serviceCategory || "") === filterCategory
+        (a) => resolveCatName(a.user?.serviceCategory) === filterCategory
       );
     }
 
@@ -126,390 +315,972 @@ export default function AvailabilityPage() {
       list = list.filter((a) => a.isAvailable === false);
     }
 
-    // sort by date + startTime for better UX
-    list = [...list].sort((a, b) => {
-      const da = new Date(a.date || 0).getTime();
-      const db = new Date(b.date || 0).getTime();
-      if (da !== db) return da - db;
-      if (a.startTime && b.startTime) {
-        return a.startTime.localeCompare(b.startTime);
-      }
-      return 0;
-    });
-
     return list;
-  }, [items, search, filterCategory, filterTatkal, filterStatus]);
+  }, [
+    items,
+    search,
+    filterPincode,
+    filterCategory,
+    filterTatkal,
+    filterStatus,
+    categoryNameMap,
+  ]);
 
-  // ===== UI STATES =====
-  if (loading) {
-    return (
-      <div className="min-h-[40vh] flex items-center justify-center">
-        <div className="text-center">
-          <div className="animate-spin rounded-full h-12 w-12 border-t-2 border-b-2 border-blue-500 mx-auto" />
-          <p className="mt-4" style={{ color: themeColors.text }}>
-            Loading availability...
-          </p>
-        </div>
-      </div>
+  const openAddModal = (provider) => {
+    setSelectedProvider(provider);
+    setColonySearch("");
+    setSlotForm({
+      availabilityType: "always",
+      date: new Date().toISOString().slice(0, 10),
+      startDate: new Date().toISOString().slice(0, 10),
+      endDate: new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10),
+      startTime: "09:00",
+      endTime: "21:00",
+      pincode: provider.pincode ? String(provider.pincode).trim() : "",
+      address: provider.address || "",
+      notes: "",
+      isAvailable: true,
+      colonyIds: [],
+    });
+    setAddModalOpen(true);
+  };
+
+  const handleSaveSlot = async (e) => {
+    e.preventDefault();
+    if (!selectedProvider) return;
+    if (!slotForm.startTime || !slotForm.endTime) {
+      toast.error("Start time and End time are required");
+      return;
+    }
+    try {
+      setSavingSlot(true);
+      const res = await adminAddAvailabilityApi(
+        selectedProvider._id || selectedProvider.id,
+        slotForm
+      );
+      toast.success(res?.message || "Availability added successfully!");
+      setAddModalOpen(false);
+      await loadData();
+    } catch (err) {
+      toast.error(err?.response?.data?.message || "Failed to add availability");
+    } finally {
+      setSavingSlot(false);
+    }
+  };
+
+  const handleToggleProviderAvailability = async (userId, nextVal) => {
+    try {
+      const res = await toggleUserAvailabilityApi(userId, nextVal);
+      toast.success(res?.message || "Availability updated");
+      await loadData();
+    } catch (err) {
+      toast.error(err?.response?.data?.message || "Failed to toggle availability");
+    }
+  };
+
+  const handleDeleteSlot = async (slotId) => {
+    if (!window.confirm("Delete this availability slot?")) return;
+    try {
+      await adminDeleteAvailabilityApi(slotId);
+      toast.success("Availability deleted");
+      await loadData();
+    } catch (err) {
+      toast.error(err?.response?.data?.message || "Failed to delete slot");
+    }
+  };
+
+  const filteredModalColonies = useMemo(() => {
+    const q = colonySearch.trim().toLowerCase();
+    if (!q) return colonies;
+    return colonies.filter((c) =>
+      [c.name, c.city, c.pincode]
+        .filter(Boolean)
+        .some((v) => String(v).toLowerCase().includes(q))
     );
-  }
+  }, [colonies, colonySearch]);
 
-  if (error) {
-    return (
-      <div
-        className="p-4 rounded-lg border"
-        style={{
-          borderColor: themeColors.border,
-          color: themeColors.danger,
-          backgroundColor: themeColors.surface,
-        }}
-      >
-        {error}
-      </div>
-    );
-  }
-
-  // ===== MAIN RENDER =====
   return (
     <div className="space-y-6">
       {/* Header */}
       <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
         <div>
           <h1
-            className="text-2xl md:text-3xl font-bold tracking-tight flex items-center gap-2"
+            className="text-xl md:text-2xl font-bold flex items-center gap-2"
             style={{ color: themeColors.text }}
           >
             <FaCalendarAlt />
-            Availability
+            Availability Management
           </h1>
-          <p
-            className="text-sm mt-1 opacity-75"
-            style={{ color: themeColors.text }}
-          >
-            Society service providers ki availability list – date, time,
-            colonies aur notes sab yaha se dekh sakte ho.
+          <p className="text-xs md:text-sm opacity-75" style={{ color: themeColors.text }}>
+            Sabhi Service Providers ko Pincode, Name, Mobile Number se search karein aur unki availability add/manage karein.
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={loadAvailability}
-          className="inline-flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-semibold border"
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="inline-flex rounded-lg border p-0.5" style={{ borderColor: themeColors.border, backgroundColor: themeColors.surface }}>
+            <button
+              type="button"
+              onClick={() => setActiveTab("providers")}
+              className={`px-3 py-1.5 rounded-md text-xs font-semibold flex items-center gap-1.5 transition ${
+                activeTab === "providers" ? "text-white shadow-sm" : "opacity-75"
+              }`}
+              style={
+                activeTab === "providers"
+                  ? { backgroundColor: themeColors.primary }
+                  : { color: themeColors.text }
+              }
+            >
+              <FaUsers /> Service Providers ({providers.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab("slots")}
+              className={`px-3 py-1.5 rounded-md text-xs font-semibold flex items-center gap-1.5 transition ${
+                activeTab === "slots" ? "text-white shadow-sm" : "opacity-75"
+              }`}
+              style={
+                activeTab === "slots"
+                  ? { backgroundColor: themeColors.primary }
+                  : { color: themeColors.text }
+              }
+            >
+              <FaCalendarAlt /> Availability Slots ({items.length})
+            </button>
+          </div>
+
+          <button
+            type="button"
+            onClick={loadData}
+            className="inline-flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-semibold border"
+            style={{
+              borderColor: themeColors.border,
+              backgroundColor: themeColors.surface,
+              color: themeColors.text,
+            }}
+          >
+            <FaSyncAlt className="text-xs" />
+            Refresh
+          </button>
+        </div>
+      </div>
+
+      {/* TAB 1: ALL SERVICE PROVIDERS */}
+      {activeTab === "providers" && (
+        <div
+          className="rounded-xl border p-4 shadow-sm space-y-4"
           style={{
             borderColor: themeColors.border,
             backgroundColor: themeColors.surface,
-            color: themeColors.text,
           }}
         >
-          <FaSyncAlt className="text-xs" />
-          Refresh
-        </button>
-      </div>
+          {/* Filters */}
+          <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
+            <div className="md:col-span-5 relative">
+              <FaSearch
+                className="absolute left-3 top-1/2 -translate-y-1/2 text-xs opacity-60"
+                style={{ color: themeColors.text }}
+              />
+              <input
+                type="text"
+                value={providerSearch}
+                onChange={(e) => setProviderSearch(e.target.value)}
+                placeholder="Search by provider name, mobile, pincode, ID, address..."
+                className="w-full pl-8 pr-3 py-2 rounded-lg border text-xs md:text-sm focus:outline-none"
+                style={{
+                  borderColor: themeColors.border,
+                  backgroundColor: themeColors.background,
+                  color: themeColors.text,
+                }}
+              />
+            </div>
 
-      {/* Search + Filters */}
-      <div
-        className="rounded-2xl border shadow-sm p-4 md:p-5"
-        style={{
-          backgroundColor: themeColors.surface,
-          borderColor: themeColors.border,
-        }}
-      >
-        {/* Search + count */}
-        <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3 mb-3">
-          <div className="flex-1 relative">
-            <FaSearch className="absolute left-3 top-1/2 -translate-y-1/2 opacity-60 text-xs" />
-            <input
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search by name, mobile, service category, colony, notes..."
-              className="w-full pl-8 pr-3 py-2 rounded-lg border text-sm"
-              style={{
-                borderColor: themeColors.border,
-                backgroundColor: themeColors.background,
-                color: themeColors.text,
-              }}
-            />
+            <div className="md:col-span-2">
+              <select
+                value={providerPincode}
+                onChange={(e) => setProviderPincode(e.target.value)}
+                className="w-full px-3 py-2 rounded-lg border text-xs md:text-sm"
+                style={{
+                  borderColor: themeColors.border,
+                  backgroundColor: themeColors.background,
+                  color: themeColors.text,
+                }}
+              >
+                <option value="all">All Pincodes</option>
+                {providerPincodes.map((pin) => (
+                  <option key={pin} value={pin}>
+                    {pin}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="md:col-span-3">
+              <select
+                value={providerCategory}
+                onChange={(e) => setProviderCategory(e.target.value)}
+                className="w-full px-3 py-2 rounded-lg border text-xs md:text-sm"
+                style={{
+                  borderColor: themeColors.border,
+                  backgroundColor: themeColors.background,
+                  color: themeColors.text,
+                }}
+              >
+                <option value="all">All Service Categories</option>
+                {providerCategories.map((c) => (
+                  <option key={c} value={c}>
+                    {c}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="md:col-span-2">
+              <select
+                value={providerAvailFilter}
+                onChange={(e) => setProviderAvailFilter(e.target.value)}
+                className="w-full px-3 py-2 rounded-lg border text-xs md:text-sm"
+                style={{
+                  borderColor: themeColors.border,
+                  backgroundColor: themeColors.background,
+                  color: themeColors.text,
+                }}
+              >
+                <option value="all">All Status ({filteredProviders.length})</option>
+                <option value="has_slots">Has Slots</option>
+                <option value="no_slots">No Slots Yet</option>
+                <option value="available">Available Now</option>
+              </select>
+            </div>
           </div>
 
-          <div
-            className="text-xs opacity-70 shrink-0 text-right"
-            style={{ color: themeColors.text }}
-          >
-            Total: <span className="font-semibold">{items?.length || 0}</span>
-            <br />
-            Filtered:{" "}
-            <span className="font-semibold">{filteredItems.length}</span>
-          </div>
-        </div>
-
-        {/* Filters */}
-        <div className="flex flex-wrap gap-2">
-          {/* Service Category Filter */}
-          <select
-            value={filterCategory}
-            onChange={(e) => setFilterCategory(e.target.value)}
-            className="px-3 py-2 rounded-lg border text-xs md:text-sm"
-            style={{
-              borderColor: themeColors.border,
-              backgroundColor: themeColors.background,
-              color: themeColors.text,
-            }}
-          >
-            <option value="all">All Service Categories</option>
-            {serviceCategories.map((sc) => (
-              <option key={sc} value={sc}>
-                {sc}
-              </option>
-            ))}
-          </select>
-
-          {/* Tatkal Filter */}
-          <select
-            value={filterTatkal}
-            onChange={(e) => setFilterTatkal(e.target.value)}
-            className="px-3 py-2 rounded-lg border text-xs md:text-sm"
-            style={{
-              borderColor: themeColors.border,
-              backgroundColor: themeColors.background,
-              color: themeColors.text,
-            }}
-          >
-            <option value="all">Tatkal: All</option>
-            <option value="yes">Tatkal: Yes</option>
-            <option value="no">Tatkal: No</option>
-          </select>
-
-          {/* Status Filter */}
-          <select
-            value={filterStatus}
-            onChange={(e) => setFilterStatus(e.target.value)}
-            className="px-3 py-2 rounded-lg border text-xs md:text-sm"
-            style={{
-              borderColor: themeColors.border,
-              backgroundColor: themeColors.background,
-              color: themeColors.text,
-            }}
-          >
-            <option value="all">All Status</option>
-            <option value="available">Available</option>
-            <option value="unavailable">Unavailable</option>
-          </select>
-        </div>
-      </div>
-
-      {/* Cards grid */}
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-        {filteredItems.map((a) => {
-          const user = a.user || {};
-          const colonies = a.colonies || [];
-
-          return (
-            <div
-              key={a._id}
-              className="rounded-2xl border shadow-sm p-4 flex flex-col"
-              style={{
-                backgroundColor: themeColors.surface,
-                borderColor: themeColors.border,
-              }}
-            >
-              {/* Top: date/time + status */}
-              <div className="flex items-start justify-between gap-2">
-                <div>
-                  <div className="flex items-center gap-2">
-                    <FaCalendarAlt className="text-xs opacity-80" />
-                    <span
-                      className="text-sm font-semibold"
-                      style={{ color: themeColors.text }}
-                    >
-                      {fmtDateOnly(a.date)}
-                    </span>
-                  </div>
-                  <div className="mt-1 flex items-center gap-2 text-xs">
-                    <FaClock className="text-[11px] opacity-70" />
-                    <span style={{ color: themeColors.text }}>
-                      {a.startTime} - {a.endTime}
-                    </span>
-                  </div>
-                </div>
-
-                <div className="flex flex-col items-end gap-1">
-                  <button
-                    onClick={async () => {
-                      try {
-                        const res = await toggleUserAvailabilityApi(user._id || user.id, !a.isAvailable);
-                        toast.success(res.message);
-                        loadAvailability();
-                      } catch (err) {
-                        toast.error(err?.response?.data?.message || err?.message || "Failed to update availability");
-                      }
-                    }}
-                    className="px-2 py-0.5 rounded-full text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer transition-all duration-200 border"
-                    style={{
-                      backgroundColor: a.isAvailable
-                        ? themeColors.success + "20"
-                        : themeColors.danger + "15",
-                      color: a.isAvailable
-                        ? themeColors.success
-                        : themeColors.danger,
-                      borderColor: a.isAvailable
-                        ? themeColors.success + "40"
-                        : themeColors.danger + "40",
-                    }}
-                  >
-                    {a.isAvailable ? (
-                      <>
-                        <FaCheck className="text-[10px]" />
-                        Available
-                      </>
-                    ) : (
-                      <>
-                        <FaTimes className="text-[10px]" />
-                        Unavailable
-                      </>
-                    )}
-                  </button>
-
-                  {user.tatkalEnabled && (
-                    <span
-                      className="px-2 py-0.5 rounded-full text-[11px] font-semibold inline-flex items-center gap-1"
-                      style={{
-                        backgroundColor: themeColors.primary + "20",
-                        color: themeColors.primary,
-                      }}
-                    >
-                      <FaBolt className="text-[10px]" />
-                      Tatkal
-                    </span>
-                  )}
-                </div>
+          {loading ? (
+            <div className="py-12 text-center text-sm" style={{ color: themeColors.text }}>
+              Loading service providers...
+            </div>
+          ) : error ? (
+            <div className="py-8 text-center text-sm text-red-500">{error}</div>
+          ) : filteredProviders.length === 0 ? (
+            <div className="py-10 text-center text-sm opacity-75" style={{ color: themeColors.text }}>
+              No service providers match your search/filters.
+            </div>
+          ) : (
+            <>
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr style={{ backgroundColor: themeColors.background + "40" }}>
+                      {["Provider", "Category", "Contact", "Pincode & Address", "Availability", "Actions"].map(
+                        (h) => (
+                          <th
+                            key={h}
+                            className="px-3 py-2.5 text-left text-xs font-semibold uppercase tracking-wide"
+                            style={{ color: themeColors.text }}
+                          >
+                            {h}
+                          </th>
+                        )
+                      )}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {paginatedProviders.map((p) => {
+                      const uid = String(p._id || p.id);
+                      const userSlots = slotsByUserId[uid] || [];
+                      const isAvail = userSlots.some((s) => s.isAvailable);
+                      return (
+                        <tr
+                          key={uid}
+                          className="border-t"
+                          style={{ borderColor: themeColors.border }}
+                        >
+                          <td className="px-3 py-2.5" style={{ color: themeColors.text }}>
+                            <div className="font-semibold text-xs md:text-sm">{p.fullName || "-"}</div>
+                            <div className="text-[11px] opacity-70">{p.registrationID || ""}</div>
+                          </td>
+                          <td className="px-3 py-2.5 text-xs" style={{ color: themeColors.text }}>
+                            <span className="px-2 py-0.5 rounded-full border text-[11px] font-medium">
+                              {resolveCatName(p.serviceCategory)}
+                            </span>
+                          </td>
+                          <td className="px-3 py-2.5 text-xs" style={{ color: themeColors.text }}>
+                            <div>{p.mobileNumber || "-"}</div>
+                            {p.whatsappNumber && (
+                              <div className="text-[10.5px] opacity-70">WA: {p.whatsappNumber}</div>
+                            )}
+                          </td>
+                          <td className="px-3 py-2.5 text-xs max-w-[240px]" style={{ color: themeColors.text }}>
+                            <div className="font-semibold">PIN: {p.pincode || "-"}</div>
+                            <div className="truncate opacity-75 text-[11px]" title={p.address}>
+                              {p.address || "-"}
+                            </div>
+                          </td>
+                          <td className="px-3 py-2.5 text-xs">
+                            <div className="flex flex-col gap-1">
+                              <span
+                                className={`inline-flex w-fit items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold ${
+                                  userSlots.length === 0
+                                    ? "bg-gray-100 text-gray-600"
+                                    : isAvail
+                                    ? "bg-emerald-50 text-emerald-700"
+                                    : "bg-red-50 text-red-600"
+                                }`}
+                              >
+                                {userSlots.length === 0
+                                  ? "No Slots"
+                                  : isAvail
+                                  ? `Available (${userSlots.length})`
+                                  : `Unavailable (${userSlots.length})`}
+                              </span>
+                            </div>
+                          </td>
+                          <td className="px-3 py-2.5 text-xs">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => openAddModal(p)}
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold text-white"
+                                style={{ backgroundColor: themeColors.primary }}
+                              >
+                                <FaPlus className="text-[10px]" /> Add Availability
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  handleToggleProviderAvailability(uid, !isAvail)
+                                }
+                                className="px-2 py-1.5 rounded-lg border text-[11px] font-semibold"
+                                style={{
+                                  borderColor: themeColors.border,
+                                  color: isAvail ? "#DC2626" : "#16A34A",
+                                }}
+                              >
+                                {isAvail ? "Set Off" : "Set On"}
+                              </button>
+                              {userSlots.length > 0 && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setSearch(String(p.mobileNumber || p.fullName || ""));
+                                    setActiveTab("slots");
+                                  }}
+                                  className="px-2 py-1.5 rounded-lg border text-[11px] font-medium"
+                                  style={{
+                                    borderColor: themeColors.border,
+                                    color: themeColors.text,
+                                  }}
+                                >
+                                  View ({userSlots.length})
+                                </button>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
               </div>
 
-              {/* User info */}
-              <div className="mt-3 border-t pt-3 text-xs space-y-1"
-                style={{ borderColor: themeColors.border }}
+              {/* Pagination */}
+              <div className="flex items-center justify-between pt-2 text-xs" style={{ color: themeColors.text }}>
+                <span>
+                  Showing {(providerPage - 1) * PROVIDERS_PER_PAGE + 1}–
+                  {Math.min(providerPage * PROVIDERS_PER_PAGE, filteredProviders.length)} of{" "}
+                  {filteredProviders.length} providers
+                </span>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={providerPage <= 1}
+                    onClick={() => setProviderPage((p) => Math.max(1, p - 1))}
+                    className="px-3 py-1 rounded border disabled:opacity-40"
+                    style={{ borderColor: themeColors.border }}
+                  >
+                    Prev
+                  </button>
+                  <span>
+                    {providerPage} / {providerTotalPages}
+                  </span>
+                  <button
+                    type="button"
+                    disabled={providerPage >= providerTotalPages}
+                    onClick={() =>
+                      setProviderPage((p) => Math.min(providerTotalPages, p + 1))
+                    }
+                    className="px-3 py-1 rounded border disabled:opacity-40"
+                    style={{ borderColor: themeColors.border }}
+                  >
+                    Next
+                  </button>
+                </div>
+              </div>
+            </>
+          )}
+        </div>
+      )}
+
+      {/* TAB 2: AVAILABILITY SLOTS */}
+      {activeTab === "slots" && (
+        <>
+          <div
+            className="rounded-xl border p-4 shadow-sm space-y-3"
+            style={{
+              borderColor: themeColors.border,
+              backgroundColor: themeColors.surface,
+            }}
+          >
+            <div className="flex flex-col md:flex-row gap-3 md:items-center md:justify-between">
+              <div className="relative flex-1">
+                <FaSearch
+                  className="absolute left-3 top-1/2 -translate-y-1/2 text-xs opacity-60"
+                  style={{ color: themeColors.text }}
+                />
+                <input
+                  type="text"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  placeholder="Search by name, mobile, pincode, service category, colony, notes..."
+                  className="w-full pl-8 pr-3 py-2 rounded-lg border text-xs md:text-sm focus:outline-none"
+                  style={{
+                    borderColor: themeColors.border,
+                    backgroundColor: themeColors.background,
+                    color: themeColors.text,
+                  }}
+                />
+              </div>
+
+              <div className="text-xs text-right opacity-80" style={{ color: themeColors.text }}>
+                <div>Total: {items.length}</div>
+                <div>Filtered: {filteredItems.length}</div>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap gap-2">
+              <select
+                value={filterPincode}
+                onChange={(e) => setFilterPincode(e.target.value)}
+                className="px-3 py-2 rounded-lg border text-xs md:text-sm"
+                style={{
+                  borderColor: themeColors.border,
+                  backgroundColor: themeColors.background,
+                  color: themeColors.text,
+                }}
               >
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <FaUser className="text-[11px] opacity-80" />
-                    <span
-                      className="font-semibold"
-                      style={{ color: themeColors.text }}
+                <option value="all">All Pincodes</option>
+                {slotPincodes.map((pin) => (
+                  <option key={pin} value={pin}>
+                    {pin}
+                  </option>
+                ))}
+              </select>
+
+              <select
+                value={filterCategory}
+                onChange={(e) => setFilterCategory(e.target.value)}
+                className="px-3 py-2 rounded-lg border text-xs md:text-sm"
+                style={{
+                  borderColor: themeColors.border,
+                  backgroundColor: themeColors.background,
+                  color: themeColors.text,
+                }}
+              >
+                <option value="all">All Service Categories</option>
+                {serviceCategories.map((cat) => (
+                  <option key={cat} value={cat}>
+                    {cat}
+                  </option>
+                ))}
+              </select>
+
+              <select
+                value={filterTatkal}
+                onChange={(e) => setFilterTatkal(e.target.value)}
+                className="px-3 py-2 rounded-lg border text-xs md:text-sm"
+                style={{
+                  borderColor: themeColors.border,
+                  backgroundColor: themeColors.background,
+                  color: themeColors.text,
+                }}
+              >
+                <option value="all">Tatkal: All</option>
+                <option value="yes">Tatkal Only</option>
+                <option value="no">Non-Tatkal</option>
+              </select>
+
+              <select
+                value={filterStatus}
+                onChange={(e) => setFilterStatus(e.target.value)}
+                className="px-3 py-2 rounded-lg border text-xs md:text-sm"
+                style={{
+                  borderColor: themeColors.border,
+                  backgroundColor: themeColors.background,
+                  color: themeColors.text,
+                }}
+              >
+                <option value="all">All Status</option>
+                <option value="available">Available Only</option>
+                <option value="unavailable">Unavailable Only</option>
+              </select>
+            </div>
+          </div>
+
+          {filteredItems.length === 0 ? (
+            <div
+              className="rounded-xl border p-8 text-center text-sm"
+              style={{
+                borderColor: themeColors.border,
+                backgroundColor: themeColors.surface,
+                color: themeColors.text,
+              }}
+            >
+              No availability records match your filters.
+            </div>
+          ) : (
+            <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+              {filteredItems.map((slot) => {
+                const u = slot.user || {};
+                const cols = slot.colonies || [];
+                const dateLabel =
+                  slot.availabilityType === "always"
+                    ? "Always Available"
+                    : slot.availabilityType === "range"
+                    ? `${fmtDateOnly(slot.startDate)} – ${fmtDateOnly(slot.endDate)}`
+                    : fmtDateOnly(slot.date);
+
+                return (
+                  <div
+                    key={slot._id}
+                    className="rounded-xl border p-4 shadow-sm flex flex-col justify-between space-y-3"
+                    style={{
+                      borderColor: themeColors.border,
+                      backgroundColor: themeColors.surface,
+                      color: themeColors.text,
+                    }}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <div className="flex items-center gap-1.5 text-sm font-semibold">
+                          <FaCalendarAlt className="text-xs" />
+                          <span>{dateLabel}</span>
+                        </div>
+                        <div className="flex items-center gap-1.5 text-xs opacity-80 mt-0.5">
+                          <FaClock className="text-[11px]" />
+                          <span>
+                            {slot.startTime} - {slot.endTime}
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="flex flex-col items-end gap-1">
+                        <span
+                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold"
+                          style={{
+                            backgroundColor: slot.isAvailable
+                              ? (themeColors.success || "#16A34A") + "20"
+                              : (themeColors.danger || "#DC2626") + "15",
+                            color: slot.isAvailable
+                              ? themeColors.success || "#16A34A"
+                              : themeColors.danger || "#DC2626",
+                          }}
+                        >
+                          {slot.isAvailable ? (
+                            <>
+                              <FaCheck className="text-[10px]" /> Available
+                            </>
+                          ) : (
+                            <>
+                              <FaTimes className="text-[10px]" /> Unavailable
+                            </>
+                          )}
+                        </span>
+
+                        {u.tatkalEnabled && (
+                          <span
+                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold"
+                            style={{
+                              backgroundColor: themeColors.primary + "15",
+                              color: themeColors.primary,
+                            }}
+                          >
+                            <FaBolt className="text-[9px]" /> Tatkal
+                          </span>
+                        )}
+                      </div>
+                    </div>
+
+                    <div
+                      className="rounded-lg border px-3 py-2 text-xs space-y-1"
+                      style={{
+                        borderColor: themeColors.border,
+                        backgroundColor: themeColors.background,
+                      }}
                     >
-                      {user.fullName || "-"}
-                    </span>
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-1.5 font-semibold">
+                          <FaUser className="text-[11px]" />
+                          <span>{u.fullName || "Unknown"}</span>
+                        </div>
+                        {u.mobileNumber && (
+                          <a
+                            href={`tel:${u.mobileNumber}`}
+                            className="inline-flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-md border"
+                            style={{ borderColor: themeColors.border }}
+                          >
+                            <FaPhoneAlt className="text-[10px]" />
+                            Call
+                          </a>
+                        )}
+                      </div>
+
+                      <div className="flex flex-wrap gap-1.5 text-[11px] opacity-90">
+                        <span
+                          className="px-2 py-0.5 rounded-full"
+                          style={{
+                            backgroundColor: themeColors.surface,
+                            border: `1px solid ${themeColors.border}`,
+                          }}
+                        >
+                          Category: {resolveCatName(u.serviceCategory)}
+                        </span>
+                        {(slot.pincode || u.pincode) && (
+                          <span
+                            className="px-2 py-0.5 rounded-full"
+                            style={{
+                              backgroundColor: themeColors.surface,
+                              border: `1px solid ${themeColors.border}`,
+                            }}
+                          >
+                            PIN: {slot.pincode || u.pincode}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+
+                    {cols.length > 0 && (
+                      <div className="text-xs space-y-1">
+                        <div className="flex items-center gap-1 font-semibold text-[11px]">
+                          <FaMapMarkerAlt className="text-[11px]" />
+                          <span>Colonies ({cols.length}):</span>
+                        </div>
+                        <div className="flex flex-wrap gap-1">
+                          {cols.map((c) => (
+                            <span
+                              key={c._id}
+                              className="px-2 py-0.5 rounded-full text-[11px]"
+                              style={{
+                                backgroundColor: themeColors.background,
+                                border: `1px solid ${themeColors.border}`,
+                              }}
+                            >
+                              {c.name} ({c.pincode})
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    {slot.notes && (
+                      <div
+                        className="text-[11px] rounded-md px-2.5 py-1.5"
+                        style={{ backgroundColor: themeColors.background }}
+                      >
+                        <span className="font-semibold">Notes:</span> {slot.notes}
+                      </div>
+                    )}
+
+                    <div className="flex items-center justify-between text-[10px] opacity-75 pt-1 border-t" style={{ borderColor: themeColors.border }}>
+                      <span>Created: {fmtDateTime(slot.createdAtIST || slot.createdAt)}</span>
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteSlot(slot._id)}
+                        className="text-red-500 hover:text-red-600 inline-flex items-center gap-1 font-semibold"
+                      >
+                        <FaTrash className="text-[10px]" /> Delete
+                      </button>
+                    </div>
                   </div>
-                  {user.mobileNumber && (
-                    <a
-                      href={`tel:${user.mobileNumber}`}
-                      className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-semibold border"
+                );
+              })}
+            </div>
+          )}
+        </>
+      )}
+
+      {/* ADD AVAILABILITY MODAL */}
+      {addModalOpen && selectedProvider && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs">
+          <div
+            className="w-full max-w-lg rounded-2xl border shadow-xl max-h-[90vh] overflow-y-auto"
+            style={{
+              backgroundColor: themeColors.surface,
+              borderColor: themeColors.border,
+              color: themeColors.text,
+            }}
+          >
+            <div className="flex items-center justify-between px-5 py-3.5 border-b" style={{ borderColor: themeColors.border }}>
+              <div>
+                <h3 className="font-bold text-base">Add Availability</h3>
+                <p className="text-xs opacity-75">
+                  {selectedProvider.fullName} • {selectedProvider.mobileNumber} • PIN:{" "}
+                  {selectedProvider.pincode || "-"}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setAddModalOpen(false)}
+                className="p-1.5 rounded-lg hover:opacity-75"
+              >
+                <FaTimes />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveSlot} className="p-5 space-y-3 text-xs">
+              <div>
+                <label className="font-semibold block mb-1">Availability Type</label>
+                <select
+                  value={slotForm.availabilityType}
+                  onChange={(e) =>
+                    setSlotForm((f) => ({ ...f, availabilityType: e.target.value }))
+                  }
+                  className="w-full px-3 py-2 rounded-lg border"
+                  style={{
+                    borderColor: themeColors.border,
+                    backgroundColor: themeColors.background,
+                    color: themeColors.text,
+                  }}
+                >
+                  <option value="always">Always Available (Permanent)</option>
+                  <option value="single">Specific Single Date</option>
+                  <option value="range">Date Range</option>
+                </select>
+              </div>
+
+              {slotForm.availabilityType === "single" && (
+                <div>
+                  <label className="font-semibold block mb-1">Date</label>
+                  <input
+                    type="date"
+                    value={slotForm.date}
+                    onChange={(e) => setSlotForm((f) => ({ ...f, date: e.target.value }))}
+                    className="w-full px-3 py-2 rounded-lg border"
+                    style={{
+                      borderColor: themeColors.border,
+                      backgroundColor: themeColors.background,
+                      color: themeColors.text,
+                    }}
+                    required
+                  />
+                </div>
+              )}
+
+              {slotForm.availabilityType === "range" && (
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="font-semibold block mb-1">Start Date</label>
+                    <input
+                      type="date"
+                      value={slotForm.startDate}
+                      onChange={(e) =>
+                        setSlotForm((f) => ({ ...f, startDate: e.target.value }))
+                      }
+                      className="w-full px-3 py-2 rounded-lg border"
                       style={{
                         borderColor: themeColors.border,
                         backgroundColor: themeColors.background,
                         color: themeColors.text,
                       }}
-                    >
-                      <FaPhoneAlt className="text-[10px]" />
-                      Call
-                    </a>
-                  )}
-                </div>
-
-                <div className="flex flex-wrap gap-1">
-                  {user.role && (
-                    <span
-                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px]"
-                      style={{
-                        backgroundColor: themeColors.background,
-                        color: themeColors.text,
-                      }}
-                    >
-                      Role: {user.role}
-                    </span>
-                  )}
-                  {user.serviceCategory && (
-                    <span
-                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px]"
-                      style={{
-                        backgroundColor: themeColors.background,
-                        color: themeColors.text,
-                      }}
-                    >
-                      Category: {user.serviceCategory}
-                    </span>
-                  )}
-                </div>
-              </div>
-
-              {/* Colonies */}
-              {colonies.length > 0 && (
-                <div className="mt-3 text-xs">
-                  <div
-                    className="mb-1 text-[11px] font-semibold uppercase tracking-wide flex items-center gap-1"
-                    style={{ color: themeColors.text }}
-                  >
-                    <FaMapMarkerAlt className="text-[10px]" />
-                    Colonies
+                      required
+                    />
                   </div>
-                  <div className="space-y-1 max-h-24 overflow-y-auto pr-1">
-                    {colonies.map((c) => (
-                      <div
-                        key={c._id}
-                        className="px-2 py-1 rounded-lg border text-[11px]"
-                        style={{
-                          borderColor: themeColors.border,
-                          backgroundColor: themeColors.background,
-                          color: themeColors.text,
-                        }}
-                      >
-                        <div className="font-semibold">{c.name}</div>
-                        <div className="opacity-80">
-                          {c.address}, {c.city} - {c.pincode}
-                        </div>
-                      </div>
-                    ))}
+                  <div>
+                    <label className="font-semibold block mb-1">End Date</label>
+                    <input
+                      type="date"
+                      value={slotForm.endDate}
+                      onChange={(e) =>
+                        setSlotForm((f) => ({ ...f, endDate: e.target.value }))
+                      }
+                      className="w-full px-3 py-2 rounded-lg border"
+                      style={{
+                        borderColor: themeColors.border,
+                        backgroundColor: themeColors.background,
+                        color: themeColors.text,
+                      }}
+                      required
+                    />
                   </div>
                 </div>
               )}
 
-              {/* Notes + meta */}
-              <div className="mt-3 text-[11px] space-y-1">
-                {a.notes && (
-                  <div
-                    className="px-2 py-1 rounded-lg"
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="font-semibold block mb-1">Start Time</label>
+                  <input
+                    type="time"
+                    value={slotForm.startTime}
+                    onChange={(e) =>
+                      setSlotForm((f) => ({ ...f, startTime: e.target.value }))
+                    }
+                    className="w-full px-3 py-2 rounded-lg border"
                     style={{
+                      borderColor: themeColors.border,
                       backgroundColor: themeColors.background,
                       color: themeColors.text,
                     }}
-                  >
-                    <span className="font-semibold">Notes: </span>
-                    <span>{a.notes}</span>
-                  </div>
-                )}
-
-                <div
-                  className="flex justify-between opacity-70"
-                  style={{ color: themeColors.text }}
-                >
-                  <span>Created:</span>
-                  <span>{fmtDateTime(a.createdAtIST || a.createdAt)}</span>
+                    required
+                  />
+                </div>
+                <div>
+                  <label className="font-semibold block mb-1">End Time</label>
+                  <input
+                    type="time"
+                    value={slotForm.endTime}
+                    onChange={(e) =>
+                      setSlotForm((f) => ({ ...f, endTime: e.target.value }))
+                    }
+                    className="w-full px-3 py-2 rounded-lg border"
+                    style={{
+                      borderColor: themeColors.border,
+                      backgroundColor: themeColors.background,
+                      color: themeColors.text,
+                    }}
+                    required
+                  />
                 </div>
               </div>
-            </div>
-          );
-        })}
-      </div>
 
-      {filteredItems.length === 0 && (
-        <div
-          className="text-center text-sm py-8 rounded-2xl border"
-          style={{
-            borderColor: themeColors.border,
-            backgroundColor: themeColors.surface,
-            color: themeColors.text,
-          }}
-        >
-          Abhi koi availability records nahi mile. Thoda baad me check karo ya
-          filters clear karke dekho.
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="font-semibold block mb-1">Pincode</label>
+                  <input
+                    type="text"
+                    value={slotForm.pincode}
+                    onChange={(e) =>
+                      setSlotForm((f) => ({ ...f, pincode: e.target.value }))
+                    }
+                    placeholder="e.g. 226030"
+                    className="w-full px-3 py-2 rounded-lg border"
+                    style={{
+                      borderColor: themeColors.border,
+                      backgroundColor: themeColors.background,
+                      color: themeColors.text,
+                    }}
+                  />
+                </div>
+                <div>
+                  <label className="font-semibold block mb-1">Address / Area</label>
+                  <input
+                    type="text"
+                    value={slotForm.address}
+                    onChange={(e) =>
+                      setSlotForm((f) => ({ ...f, address: e.target.value }))
+                    }
+                    placeholder="Area / Society"
+                    className="w-full px-3 py-2 rounded-lg border"
+                    style={{
+                      borderColor: themeColors.border,
+                      backgroundColor: themeColors.background,
+                      color: themeColors.text,
+                    }}
+                  />
+                </div>
+              </div>
+
+              {colonies.length > 0 && (
+                <div>
+                  <label className="font-semibold block mb-1">
+                    Colonies / Societies (Optional - {slotForm.colonyIds.length} selected)
+                  </label>
+                  <input
+                    type="text"
+                    value={colonySearch}
+                    onChange={(e) => setColonySearch(e.target.value)}
+                    placeholder="Search colony by name or pincode..."
+                    className="w-full px-3 py-1.5 rounded-lg border mb-1.5"
+                    style={{
+                      borderColor: themeColors.border,
+                      backgroundColor: themeColors.background,
+                      color: themeColors.text,
+                    }}
+                  />
+                  <div
+                    className="max-h-32 overflow-y-auto border rounded-lg p-2 space-y-1"
+                    style={{ borderColor: themeColors.border }}
+                  >
+                    {filteredModalColonies.map((c) => {
+                      const cid = c._id || c.id;
+                      const checked = slotForm.colonyIds.includes(cid);
+                      return (
+                        <label key={cid} className="flex items-center gap-2 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={() =>
+                              setSlotForm((f) => ({
+                                ...f,
+                                colonyIds: checked
+                                  ? f.colonyIds.filter((x) => x !== cid)
+                                  : [...f.colonyIds, cid],
+                              }))
+                            }
+                          />
+                          <span>
+                            {c.name} ({c.pincode})
+                          </span>
+                        </label>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              <div>
+                <label className="font-semibold block mb-1">Notes (Optional)</label>
+                <input
+                  type="text"
+                  value={slotForm.notes}
+                  onChange={(e) => setSlotForm((f) => ({ ...f, notes: e.target.value }))}
+                  placeholder="e.g. Available for emergency & home visits"
+                  className="w-full px-3 py-2 rounded-lg border"
+                  style={{
+                    borderColor: themeColors.border,
+                    backgroundColor: themeColors.background,
+                    color: themeColors.text,
+                  }}
+                />
+              </div>
+
+              <label className="flex items-center gap-2 cursor-pointer pt-1">
+                <input
+                  type="checkbox"
+                  checked={slotForm.isAvailable}
+                  onChange={(e) =>
+                    setSlotForm((f) => ({ ...f, isAvailable: e.target.checked }))
+                  }
+                />
+                <span className="font-semibold">Mark as Currently Available</span>
+              </label>
+
+              <div className="flex justify-end gap-2 pt-3 border-t" style={{ borderColor: themeColors.border }}>
+                <button
+                  type="button"
+                  onClick={() => setAddModalOpen(false)}
+                  className="px-4 py-2 rounded-lg border font-semibold"
+                  style={{ borderColor: themeColors.border }}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingSlot}
+                  className="px-4 py-2 rounded-lg text-white font-semibold"
+                  style={{ backgroundColor: themeColors.primary }}
+                >
+                  {savingSlot ? "Saving..." : "Save Availability"}
+                </button>
+              </div>
+            </form>
+          </div>
         </div>
       )}
     </div>
