@@ -14,6 +14,7 @@ import {
   FaPlus,
   FaTrash,
   FaUsers,
+  FaEdit,
 } from "react-icons/fa";
 import { toast } from "sonner";
 import { useTheme } from "../context/ThemeContext";
@@ -21,11 +22,13 @@ import {
   listAvailability,
   toggleUserAvailabilityApi,
   adminAddAvailabilityApi,
+  adminUpdateAvailabilityApi,
   adminDeleteAvailabilityApi,
 } from "../apis/availability";
 import { listUsers } from "../apis/users";
 import { listColonies } from "../apis/colonies";
 import { listServiceCategories } from "../apis/serviceCategory";
+import { listPlans } from "../apis/plans";
 
 const fmtDateOnly = (d) => {
   if (!d) return "-";
@@ -60,6 +63,7 @@ export default function AvailabilityPage() {
   const [providers, setProviders] = useState([]);
   const [colonies, setColonies] = useState([]);
   const [categories, setCategories] = useState([]);
+  const [plans, setPlans] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
@@ -80,8 +84,9 @@ export default function AvailabilityPage() {
   const [filterTatkal, setFilterTatkal] = useState("all");
   const [filterStatus, setFilterStatus] = useState("all");
 
-  // Add Availability Modal state
+  // Add / Edit Availability Modal state
   const [addModalOpen, setAddModalOpen] = useState(false);
+  const [editingSlotId, setEditingSlotId] = useState(null);
   const [selectedProvider, setSelectedProvider] = useState(null);
   const [savingSlot, setSavingSlot] = useState(false);
   const [colonySearch, setColonySearch] = useState("");
@@ -93,6 +98,7 @@ export default function AvailabilityPage() {
     startTime: "09:00",
     endTime: "21:00",
     pincode: "",
+    pincodesText: "",
     address: "",
     notes: "",
     isAvailable: true,
@@ -103,17 +109,19 @@ export default function AvailabilityPage() {
     try {
       setLoading(true);
       setError("");
-      const [availRes, usersRes, coloniesRes, catsRes] = await Promise.all([
+      const [availRes, usersRes, coloniesRes, catsRes, plansRes] = await Promise.all([
         listAvailability(),
         listUsers().catch(() => []),
         listColonies().catch(() => []),
         listServiceCategories().catch(() => []),
+        listPlans().catch(() => []),
       ]);
       setItems(availRes || []);
       const allUsers = Array.isArray(usersRes) ? usersRes : usersRes?.users || [];
       setProviders(allUsers.filter((u) => u.role === "society service"));
       setColonies(Array.isArray(coloniesRes) ? coloniesRes : coloniesRes?.colonies || []);
       setCategories(Array.isArray(catsRes) ? catsRes : catsRes?.categories || []);
+      setPlans(Array.isArray(plansRes) ? plansRes : plansRes?.plans || []);
     } catch (err) {
       const msg =
         err?.response?.data?.message || err?.message || "Failed to load availability.";
@@ -326,9 +334,28 @@ export default function AvailabilityPage() {
     categoryNameMap,
   ]);
 
+  const getSlotPincodes = (slot) => {
+    const arr = Array.isArray(slot?.pincodes) ? slot.pincodes.map((p) => String(p).trim()).filter(Boolean) : [];
+    if (arr.length > 0) return Array.from(new Set(arr));
+    if (slot?.pincode) return [String(slot.pincode).trim()];
+    return [];
+  };
+
+  const getProviderPinLimit = (provider) => {
+    const planKey = String(provider?.activePlan || "free").toLowerCase();
+    const matched = plans.find(
+      (pl) => pl.userType === "society service" && String(pl.name || "").toLowerCase() === planKey
+    );
+    if (!matched) return null;
+    const lim = matched.limits?.maxAvailabilityLocations;
+    return lim === -1 ? "Unlimited" : lim ?? 1;
+  };
+
   const openAddModal = (provider) => {
+    setEditingSlotId(null);
     setSelectedProvider(provider);
     setColonySearch("");
+    const regPin = provider.pincode ? String(provider.pincode).trim() : "";
     setSlotForm({
       availabilityType: "always",
       date: new Date().toISOString().slice(0, 10),
@@ -336,11 +363,41 @@ export default function AvailabilityPage() {
       endDate: new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10),
       startTime: "09:00",
       endTime: "21:00",
-      pincode: provider.pincode ? String(provider.pincode).trim() : "",
+      pincode: regPin,
+      pincodesText: regPin,
       address: provider.address || "",
       notes: "",
       isAvailable: true,
       colonyIds: [],
+    });
+    setAddModalOpen(true);
+  };
+
+  const openEditModal = (slot) => {
+    const u = slot.user || {};
+    const pins = getSlotPincodes(slot);
+    setEditingSlotId(slot._id);
+    setSelectedProvider({
+      _id: u._id || u.id || slot.user,
+      fullName: u.fullName || "Provider",
+      mobileNumber: u.mobileNumber || "",
+      pincode: u.pincode || "",
+      activePlan: u.activePlan || "free",
+    });
+    setColonySearch("");
+    setSlotForm({
+      availabilityType: slot.availabilityType || "always",
+      date: slot.date ? new Date(slot.date).toISOString().slice(0, 10) : new Date().toISOString().slice(0, 10),
+      startDate: slot.startDate ? new Date(slot.startDate).toISOString().slice(0, 10) : new Date().toISOString().slice(0, 10),
+      endDate: slot.endDate ? new Date(slot.endDate).toISOString().slice(0, 10) : new Date().toISOString().slice(0, 10),
+      startTime: slot.startTime || "09:00",
+      endTime: slot.endTime || "21:00",
+      pincode: pins[0] || "",
+      pincodesText: pins.join(", "),
+      address: slot.address || "",
+      notes: slot.notes || "",
+      isAvailable: slot.isAvailable !== false,
+      colonyIds: (slot.colonies || []).map((c) => c._id || c.id || c),
     });
     setAddModalOpen(true);
   };
@@ -354,15 +411,30 @@ export default function AvailabilityPage() {
     }
     try {
       setSavingSlot(true);
-      const res = await adminAddAvailabilityApi(
-        selectedProvider._id || selectedProvider.id,
-        slotForm
-      );
-      toast.success(res?.message || "Availability added successfully!");
+      const parsedPincodes = String(slotForm.pincodesText || "")
+        .split(/[,\s]+/)
+        .map((v) => v.trim())
+        .filter(Boolean);
+      const payload = {
+        ...slotForm,
+        pincodes: parsedPincodes,
+        pincode: parsedPincodes[0] || slotForm.pincode || "",
+      };
+      if (editingSlotId) {
+        const res = await adminUpdateAvailabilityApi(editingSlotId, payload);
+        toast.success(res?.message || "Availability updated successfully!");
+      } else {
+        const res = await adminAddAvailabilityApi(
+          selectedProvider._id || selectedProvider.id,
+          payload
+        );
+        toast.success(res?.message || "Availability added successfully!");
+      }
       setAddModalOpen(false);
+      setEditingSlotId(null);
       await loadData();
     } catch (err) {
-      toast.error(err?.response?.data?.message || "Failed to add availability");
+      toast.error(err?.response?.data?.message || "Failed to save availability");
     } finally {
       setSavingSlot(false);
     }
@@ -836,171 +908,165 @@ export default function AvailabilityPage() {
               No availability records match your filters.
             </div>
           ) : (
-            <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-              {filteredItems.map((slot) => {
-                const u = slot.user || {};
-                const cols = slot.colonies || [];
-                const dateLabel =
-                  slot.availabilityType === "always"
-                    ? "Always Available"
-                    : slot.availabilityType === "range"
-                    ? `${fmtDateOnly(slot.startDate)} – ${fmtDateOnly(slot.endDate)}`
-                    : fmtDateOnly(slot.date);
-
-                return (
-                  <div
-                    key={slot._id}
-                    className="rounded-xl border p-4 shadow-sm flex flex-col justify-between space-y-3"
-                    style={{
-                      borderColor: themeColors.border,
-                      backgroundColor: themeColors.surface,
-                      color: themeColors.text,
-                    }}
-                  >
-                    <div className="flex items-start justify-between gap-2">
-                      <div>
-                        <div className="flex items-center gap-1.5 text-sm font-semibold">
-                          <FaCalendarAlt className="text-xs" />
-                          <span>{dateLabel}</span>
-                        </div>
-                        <div className="flex items-center gap-1.5 text-xs opacity-80 mt-0.5">
-                          <FaClock className="text-[11px]" />
-                          <span>
-                            {slot.startTime} - {slot.endTime}
-                          </span>
-                        </div>
-                      </div>
-
-                      <div className="flex flex-col items-end gap-1">
-                        <span
-                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold"
-                          style={{
-                            backgroundColor: slot.isAvailable
-                              ? (themeColors.success || "#16A34A") + "20"
-                              : (themeColors.danger || "#DC2626") + "15",
-                            color: slot.isAvailable
-                              ? themeColors.success || "#16A34A"
-                              : themeColors.danger || "#DC2626",
-                          }}
+            <div
+              className="rounded-xl border shadow-sm overflow-hidden"
+              style={{
+                borderColor: themeColors.border,
+                backgroundColor: themeColors.surface,
+              }}
+            >
+              <div className="overflow-x-auto">
+                <table className="w-full text-xs md:text-sm">
+                  <thead>
+                    <tr style={{ backgroundColor: themeColors.background + "60" }}>
+                      {[
+                        "Provider Name",
+                        "Business Name",
+                        "Phone Number",
+                        "Registered PIN Code",
+                        "Availability PIN Codes",
+                        "Availability Societies",
+                        "Status",
+                        "Actions",
+                      ].map((h) => (
+                        <th
+                          key={h}
+                          className="px-3 py-2.5 text-left text-[11px] font-bold uppercase tracking-wide whitespace-nowrap"
+                          style={{ color: themeColors.text }}
                         >
-                          {slot.isAvailable ? (
-                            <>
-                              <FaCheck className="text-[10px]" /> Available
-                            </>
-                          ) : (
-                            <>
-                              <FaTimes className="text-[10px]" /> Unavailable
-                            </>
-                          )}
-                        </span>
+                          {h}
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filteredItems.map((slot) => {
+                      const u = slot.user || {};
+                      const uid = String(u._id || u.id || slot.user || "");
+                      const cols = slot.colonies || [];
+                      const pins = getSlotPincodes(slot);
+                      const dateLabel =
+                        slot.availabilityType === "always"
+                          ? "Always"
+                          : slot.availabilityType === "range"
+                          ? `${fmtDateOnly(slot.startDate)} – ${fmtDateOnly(slot.endDate)}`
+                          : fmtDateOnly(slot.date);
 
-                        {u.tatkalEnabled && (
-                          <span
-                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold"
-                            style={{
-                              backgroundColor: themeColors.primary + "15",
-                              color: themeColors.primary,
-                            }}
-                          >
-                            <FaBolt className="text-[9px]" /> Tatkal
-                          </span>
-                        )}
-                      </div>
-                    </div>
-
-                    <div
-                      className="rounded-lg border px-3 py-2 text-xs space-y-1"
-                      style={{
-                        borderColor: themeColors.border,
-                        backgroundColor: themeColors.background,
-                      }}
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <div className="flex items-center gap-1.5 font-semibold">
-                          <FaUser className="text-[11px]" />
-                          <span>{u.fullName || "Unknown"}</span>
-                        </div>
-                        {u.mobileNumber && (
-                          <a
-                            href={`tel:${u.mobileNumber}`}
-                            className="inline-flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-md border"
-                            style={{ borderColor: themeColors.border }}
-                          >
-                            <FaPhoneAlt className="text-[10px]" />
-                            Call
-                          </a>
-                        )}
-                      </div>
-
-                      <div className="flex flex-wrap gap-1.5 text-[11px] opacity-90">
-                        <span
-                          className="px-2 py-0.5 rounded-full"
-                          style={{
-                            backgroundColor: themeColors.surface,
-                            border: `1px solid ${themeColors.border}`,
-                          }}
+                      return (
+                        <tr
+                          key={slot._id}
+                          className="border-t align-top"
+                          style={{ borderColor: themeColors.border, color: themeColors.text }}
                         >
-                          Category: {resolveCatName(u.serviceCategory)}
-                        </span>
-                        {(slot.pincode || u.pincode) && (
-                          <span
-                            className="px-2 py-0.5 rounded-full"
-                            style={{
-                              backgroundColor: themeColors.surface,
-                              border: `1px solid ${themeColors.border}`,
-                            }}
-                          >
-                            PIN: {slot.pincode || u.pincode}
-                          </span>
-                        )}
-                      </div>
-                    </div>
-
-                    {cols.length > 0 && (
-                      <div className="text-xs space-y-1">
-                        <div className="flex items-center gap-1 font-semibold text-[11px]">
-                          <FaMapMarkerAlt className="text-[11px]" />
-                          <span>Colonies ({cols.length}):</span>
-                        </div>
-                        <div className="flex flex-wrap gap-1">
-                          {cols.map((c) => (
+                          <td className="px-3 py-2.5">
+                            <div className="font-semibold text-xs">{u.fullName || "Unknown"}</div>
+                            <div className="text-[10.5px] opacity-70">
+                              {dateLabel} • {slot.startTime} - {slot.endTime}
+                            </div>
+                          </td>
+                          <td className="px-3 py-2.5 text-xs">
+                            <div className="font-medium">{resolveCatName(u.serviceCategory)}</div>
+                            {u.tatkalEnabled && (
+                              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 text-[10px] font-semibold mt-0.5">
+                                <FaBolt className="text-[9px]" /> Tatkal
+                              </span>
+                            )}
+                          </td>
+                          <td className="px-3 py-2.5 text-xs whitespace-nowrap">
+                            {u.mobileNumber ? (
+                              <a href={`tel:${u.mobileNumber}`} className="font-semibold text-blue-600 hover:underline">
+                                {u.mobileNumber}
+                              </a>
+                            ) : (
+                              "-"
+                            )}
+                          </td>
+                          <td className="px-3 py-2.5 text-xs font-semibold">
+                            {u.pincode || "-"}
+                          </td>
+                          <td className="px-3 py-2.5 text-xs max-w-[200px]">
+                            {pins.length > 0 ? (
+                              <div className="flex flex-wrap gap-1">
+                                {pins.map((pin) => (
+                                  <span
+                                    key={pin}
+                                    className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-indigo-50 text-indigo-700"
+                                  >
+                                    {pin}
+                                  </span>
+                                ))}
+                              </div>
+                            ) : (
+                              <span className="opacity-60">-</span>
+                            )}
+                          </td>
+                          <td className="px-3 py-2.5 text-xs max-w-[240px]">
+                            {cols.length > 0 ? (
+                              <div className="flex flex-wrap gap-1">
+                                {cols.map((c) => (
+                                  <span
+                                    key={c._id}
+                                    className="px-2 py-0.5 rounded-full text-[10.5px] border"
+                                    style={{ borderColor: themeColors.border, backgroundColor: themeColors.background }}
+                                  >
+                                    {c.name} ({c.pincode})
+                                  </span>
+                                ))}
+                              </div>
+                            ) : (
+                              <span className="opacity-70">{slot.address || "All in PIN"}</span>
+                            )}
+                            {slot.notes && (
+                              <div className="text-[10.5px] opacity-70 mt-1">Note: {slot.notes}</div>
+                            )}
+                          </td>
+                          <td className="px-3 py-2.5 text-xs whitespace-nowrap">
                             <span
-                              key={c._id}
-                              className="px-2 py-0.5 rounded-full text-[11px]"
-                              style={{
-                                backgroundColor: themeColors.background,
-                                border: `1px solid ${themeColors.border}`,
-                              }}
+                              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold ${
+                                slot.isAvailable ? "bg-emerald-50 text-emerald-700" : "bg-red-50 text-red-600"
+                              }`}
                             >
-                              {c.name} ({c.pincode})
+                              {slot.isAvailable ? "Available" : "Unavailable"}
                             </span>
-                          ))}
-                        </div>
-                      </div>
-                    )}
-
-                    {slot.notes && (
-                      <div
-                        className="text-[11px] rounded-md px-2.5 py-1.5"
-                        style={{ backgroundColor: themeColors.background }}
-                      >
-                        <span className="font-semibold">Notes:</span> {slot.notes}
-                      </div>
-                    )}
-
-                    <div className="flex items-center justify-between text-[10px] opacity-75 pt-1 border-t" style={{ borderColor: themeColors.border }}>
-                      <span>Created: {fmtDateTime(slot.createdAtIST || slot.createdAt)}</span>
-                      <button
-                        type="button"
-                        onClick={() => handleDeleteSlot(slot._id)}
-                        className="text-red-500 hover:text-red-600 inline-flex items-center gap-1 font-semibold"
-                      >
-                        <FaTrash className="text-[10px]" /> Delete
-                      </button>
-                    </div>
-                  </div>
-                );
-              })}
+                          </td>
+                          <td className="px-3 py-2.5 text-xs whitespace-nowrap">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => openEditModal(slot)}
+                                className="inline-flex items-center gap-1 px-2 py-1 rounded border font-semibold hover:opacity-80"
+                                style={{ borderColor: themeColors.border }}
+                              >
+                                <FaEdit className="text-[10px]" /> Edit
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  handleToggleProviderAvailability(uid, !slot.isAvailable)
+                                }
+                                className="px-2 py-1 rounded border font-semibold"
+                                style={{
+                                  borderColor: themeColors.border,
+                                  color: slot.isAvailable ? "#DC2626" : "#16A34A",
+                                }}
+                              >
+                                {slot.isAvailable ? "Set Off" : "Set On"}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteSlot(slot._id)}
+                                className="inline-flex items-center gap-1 px-2 py-1 rounded bg-red-50 text-red-600 font-semibold hover:bg-red-100"
+                              >
+                                <FaTrash className="text-[10px]" />
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
             </div>
           )}
         </>
@@ -1019,10 +1085,14 @@ export default function AvailabilityPage() {
           >
             <div className="flex items-center justify-between px-5 py-3.5 border-b" style={{ borderColor: themeColors.border }}>
               <div>
-                <h3 className="font-bold text-base">Add Availability</h3>
+                <h3 className="font-bold text-base">
+                  {editingSlotId ? "Edit Availability" : "Add Availability"}
+                </h3>
                 <p className="text-xs opacity-75">
-                  {selectedProvider.fullName} • {selectedProvider.mobileNumber} • PIN:{" "}
+                  {selectedProvider.fullName} • {selectedProvider.mobileNumber} • Registered PIN:{" "}
                   {selectedProvider.pincode || "-"}
+                  {getProviderPinLimit(selectedProvider) !== null &&
+                    ` • Plan PIN Limit: ${getProviderPinLimit(selectedProvider)}`}
                 </p>
               </div>
               <button
@@ -1149,16 +1219,18 @@ export default function AvailabilityPage() {
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                 <div>
-                  <label className="font-semibold block mb-1">Pincode</label>
+                  <label className="font-semibold block mb-1">
+                    Availability PIN Codes (Multiple, comma-separated)
+                  </label>
                   <input
                     type="text"
-                    value={slotForm.pincode}
+                    value={slotForm.pincodesText}
                     onChange={(e) =>
-                      setSlotForm((f) => ({ ...f, pincode: e.target.value }))
+                      setSlotForm((f) => ({ ...f, pincodesText: e.target.value }))
                     }
-                    placeholder="e.g. 226030"
+                    placeholder="e.g. 226030, 226002, 226010"
                     className="w-full px-3 py-2 rounded-lg border"
                     style={{
                       borderColor: themeColors.border,

@@ -23,6 +23,13 @@ export const adminAddAvailabilityApi = async (userId, payload) => {
   return data;
 };
 
+// ADMIN ONLY: Update availability slot
+// PUT /api/availability/admin/:id
+export const adminUpdateAvailabilityApi = async (id, payload) => {
+  const { data } = await http.put(`/api/availability/admin/${id}`, payload);
+  return data;
+};
+
 // ADMIN ONLY: Delete availability slot
 // DELETE /api/availability/admin/:id
 export const adminDeleteAvailabilityApi = async (id) => {

@@ -22,9 +22,19 @@ import {
   FaMapMarkerAlt,
   FaExternalLinkAlt,
   FaTable,
+  FaExclamationTriangle,
+  FaTrash,
+  FaSyncAlt,
 } from "react-icons/fa";
 import { useTheme } from "../context/ThemeContext";
-import { listUsers, updateUserBlockStatus } from "../apis/users";
+import {
+  listUsers,
+  updateUserBlockStatus,
+  listAdminSosApi,
+  deleteAdminSosApi,
+  cleanupExpiredSosApi,
+  updateSosSettingsApi,
+} from "../apis/users";
 import { toggleUserAvailabilityApi } from "../apis/availability";
 import EmployeeSheetModal from "../components/EmployeeSheetModal";
 import { MapContainer, TileLayer, CircleMarker, Popup, useMap } from "react-leaflet";
@@ -225,8 +235,101 @@ export default function SocietyDashboard() {
   };
 
 
-  const [activeTab, setActiveTab] = useState("members"); // "members" | "workers" | "map"
+  const [activeTab, setActiveTab] = useState("members"); // "members" | "workers" | "map" | "sos"
   const [isEmployeeSheetOpen, setIsEmployeeSheetOpen] = useState(false);
+
+  // SOS Records & Auto-Delete State
+  const [sosAlerts, setSosAlerts] = useState([]);
+  const [sosLoading, setSosLoading] = useState(false);
+  const [sosAutoDeleteHours, setSosAutoDeleteHours] = useState(48);
+  const [sosHoursInput, setSosHoursInput] = useState(48);
+  const [savingSosSettings, setSavingSosSettings] = useState(false);
+  const [sosSearch, setSosSearch] = useState("");
+  const [sosStatusFilter, setSosStatusFilter] = useState("all"); // all | live | expired
+
+  const loadSosData = async () => {
+    try {
+      setSosLoading(true);
+      const res = await listAdminSosApi();
+      setSosAlerts(res?.alerts || []);
+      const hrs = typeof res?.sosAutoDeleteHours === "number" ? res.sosAutoDeleteHours : 48;
+      setSosAutoDeleteHours(hrs);
+      setSosHoursInput(hrs);
+    } catch (err) {
+      toast.error(err?.response?.data?.message || "Failed to load SOS records");
+    } finally {
+      setSosLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (activeTab === "sos") {
+      loadSosData();
+    }
+  }, [activeTab]);
+
+  const handleSaveSosSettings = async (hoursVal) => {
+    const hrs = hoursVal !== undefined ? hoursVal : Number(sosHoursInput);
+    if (Number.isNaN(hrs) || hrs < 0) {
+      toast.error("Please enter valid non-negative hours");
+      return;
+    }
+    try {
+      setSavingSosSettings(true);
+      const res = await updateSosSettingsApi(hrs);
+      setSosAutoDeleteHours(res?.sosAutoDeleteHours ?? hrs);
+      setSosHoursInput(res?.sosAutoDeleteHours ?? hrs);
+      toast.success(res?.message || "SOS auto-delete setting saved");
+      await loadSosData();
+    } catch (err) {
+      toast.error(err?.response?.data?.message || "Failed to update SOS settings");
+    } finally {
+      setSavingSosSettings(false);
+    }
+  };
+
+  const handleDeleteSosRecord = async (id) => {
+    if (!window.confirm("Delete this SOS record?")) return;
+    try {
+      await deleteAdminSosApi(id);
+      setSosAlerts((prev) => prev.filter((a) => a._id !== id));
+      toast.success("SOS record deleted");
+    } catch (err) {
+      toast.error(err?.response?.data?.message || "Failed to delete SOS record");
+    }
+  };
+
+  const handleCleanupExpiredSos = async () => {
+    try {
+      const res = await cleanupExpiredSosApi();
+      toast.success(res?.message || "Expired SOS records deleted");
+      await loadSosData();
+    } catch (err) {
+      toast.error(err?.response?.data?.message || "Failed to delete expired SOS records");
+    }
+  };
+
+  const filteredSosAlerts = useMemo(() => {
+    const q = sosSearch.trim().toLowerCase();
+    return (sosAlerts || []).filter((a) => {
+      if (sosStatusFilter === "live" && a.isExpired) return false;
+      if (sosStatusFilter === "expired" && !a.isExpired) return false;
+      if (!q) return true;
+      return [
+        a.senderName,
+        a.senderPhone,
+        a.senderWhatsapp,
+        a.societyCode,
+        a.senderAddress,
+        a.senderPincode,
+        a.senderCity,
+        a.senderRegId,
+      ]
+        .filter(Boolean)
+        .map((v) => String(v).toLowerCase())
+        .some((v) => v.includes(q));
+    });
+  }, [sosAlerts, sosSearch, sosStatusFilter]);
   const [mapSearch, setMapSearch] = useState("");
   const [mapRoleFilter, setMapRoleFilter] = useState("ALL"); // "ALL" | "Member" | "Worker"
   const [mapCenter, setMapCenter] = useState([26.8467, 80.9462]); // Lucknow default
@@ -968,11 +1071,12 @@ export default function SocietyDashboard() {
         }}
       >
         {/* Tab headers */}
-        <div className="flex border-b" style={{ borderColor: themeColors.border }}>
+        <div className="flex overflow-x-auto border-b" style={{ borderColor: themeColors.border }}>
           {[
             { id: "members", label: "Members", icon: <FaUserFriends /> },
             { id: "workers", label: "Service Providers", icon: <FaUserShield /> },
             { id: "map", label: "Live Google Map", icon: <FaMapMarkerAlt /> },
+            { id: "sos", label: "SOS Records", icon: <FaExclamationTriangle className="text-red-500" /> },
           ].map((tab) => {
             const active = activeTab === tab.id;
             return (
@@ -2086,6 +2190,225 @@ export default function SocietyDashboard() {
             </div>
             );
           })()}
+
+          {/* TAB 4: SOS RECORDS & AUTO-DELETE SETTINGS */}
+          {activeTab === "sos" && (
+            <div className="space-y-4">
+              {/* Auto-Delete Settings Card */}
+              <div
+                className="rounded-xl border p-4 space-y-3"
+                style={{ borderColor: themeColors.border, backgroundColor: themeColors.background }}
+              >
+                <div className="flex flex-col md:flex-row md:items-center justify-between gap-2">
+                  <div>
+                    <h4 className="text-sm font-bold flex items-center gap-2" style={{ color: themeColors.text }}>
+                      <FaExclamationTriangle className="text-red-500" />
+                      SOS Auto-Deletion Settings
+                      <span className="px-2 py-0.5 text-[11px] rounded-full bg-red-50 text-red-600 border border-red-200">
+                        Currently: {sosAutoDeleteHours === 0 ? "Off (Manual Only)" : `${sosAutoDeleteHours} Hours`}
+                      </span>
+                    </h4>
+                    <p className="text-xs opacity-75" style={{ color: themeColors.text }}>
+                      Purane SOS alerts ko 24h / 48h baad automatic expire/hide karne aur ek click me delete karne ki settings.
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={loadSosData}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-semibold"
+                      style={{ borderColor: themeColors.border, backgroundColor: themeColors.surface, color: themeColors.text }}
+                    >
+                      <FaSyncAlt className={sosLoading ? "animate-spin" : ""} /> Refresh
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleCleanupExpiredSos}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-red-600 text-white text-xs font-semibold hover:bg-red-700"
+                    >
+                      <FaTrash className="text-[10px]" /> Delete Expired Now
+                    </button>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t" style={{ borderColor: themeColors.border }}>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-xs font-semibold opacity-70" style={{ color: themeColors.text }}>Presets:</span>
+                    {[
+                      { label: "24 Hours", val: 24 },
+                      { label: "48 Hours (Default)", val: 48 },
+                      { label: "72 Hours", val: 72 },
+                      { label: "Off (0h)", val: 0 },
+                    ].map((preset) => (
+                      <button
+                        key={preset.val}
+                        type="button"
+                        disabled={savingSosSettings}
+                        onClick={() => handleSaveSosSettings(preset.val)}
+                        className={`px-2.5 py-1 rounded-lg text-xs font-semibold border ${
+                          sosAutoDeleteHours === preset.val
+                            ? "bg-red-600 text-white border-red-600"
+                            : "hover:opacity-80"
+                        }`}
+                        style={
+                          sosAutoDeleteHours !== preset.val
+                            ? { borderColor: themeColors.border, backgroundColor: themeColors.surface, color: themeColors.text }
+                            : {}
+                        }
+                      >
+                        {preset.label}
+                      </button>
+                    ))}
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="number"
+                      min="0"
+                      value={sosHoursInput}
+                      onChange={(e) => setSosHoursInput(e.target.value)}
+                      className="w-20 px-2.5 py-1 rounded-lg border text-xs text-center font-semibold"
+                      style={{ borderColor: themeColors.border, backgroundColor: themeColors.surface, color: themeColors.text }}
+                    />
+                    <span className="text-xs opacity-75" style={{ color: themeColors.text }}>hrs</span>
+                    <button
+                      type="button"
+                      disabled={savingSosSettings}
+                      onClick={() => handleSaveSosSettings()}
+                      className="px-3 py-1.5 rounded-lg text-xs font-semibold text-white"
+                      style={{ backgroundColor: themeColors.primary }}
+                    >
+                      {savingSosSettings ? "Saving..." : "Save"}
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              {/* Search & Filter Bar */}
+              <div className="flex flex-col sm:flex-row gap-3">
+                <div className="flex-1 relative">
+                  <FaSearch className="absolute left-3 top-1/2 -translate-y-1/2 opacity-60 text-xs" />
+                  <input
+                    type="text"
+                    value={sosSearch}
+                    onChange={(e) => setSosSearch(e.target.value)}
+                    placeholder="Search SOS by sender name, phone, society code, pincode, address..."
+                    className="w-full pl-8 pr-3 py-2 rounded-lg border text-sm"
+                    style={{
+                      borderColor: themeColors.border,
+                      backgroundColor: themeColors.background,
+                      color: themeColors.text,
+                    }}
+                  />
+                </div>
+                <select
+                  value={sosStatusFilter}
+                  onChange={(e) => setSosStatusFilter(e.target.value)}
+                  className="px-3 py-2 rounded-lg border text-xs font-semibold"
+                  style={{
+                    borderColor: themeColors.border,
+                    backgroundColor: themeColors.background,
+                    color: themeColors.text,
+                  }}
+                >
+                  <option value="all">All SOS ({sosAlerts.length})</option>
+                  <option value="live">Live Only</option>
+                  <option value="expired">Expired Only</option>
+                </select>
+              </div>
+
+              {/* SOS Table */}
+              <div className="overflow-x-auto max-h-[60vh]">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr style={{ backgroundColor: themeColors.background + "50" }}>
+                      {[
+                        "Sender",
+                        "Phone / WhatsApp",
+                        "Society Code",
+                        "Address & Pincode",
+                        "Notified",
+                        "Sent Time & Status",
+                        "Action",
+                      ].map((h) => (
+                        <th
+                          key={h}
+                          className="px-3 py-2.5 text-left text-xs font-semibold uppercase tracking-wide"
+                          style={{ color: themeColors.text }}
+                        >
+                          {h}
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y" style={{ borderColor: themeColors.border }}>
+                    {sosLoading ? (
+                      <tr>
+                        <td colSpan={7} className="px-4 py-8 text-center text-xs opacity-70" style={{ color: themeColors.text }}>
+                          Loading SOS records...
+                        </td>
+                      </tr>
+                    ) : filteredSosAlerts.length === 0 ? (
+                      <tr>
+                        <td colSpan={7} className="px-4 py-8 text-center text-xs opacity-70" style={{ color: themeColors.text }}>
+                          No SOS records found.
+                        </td>
+                      </tr>
+                    ) : (
+                      filteredSosAlerts.map((a) => (
+                        <tr key={a._id} style={{ color: themeColors.text }}>
+                          <td className="px-3 py-2.5 text-xs">
+                            <div className="font-semibold">{a.senderName || "Society Member"}</div>
+                            <div className="text-[11px] opacity-65">{a.senderRegId || ""}</div>
+                          </td>
+                          <td className="px-3 py-2.5 text-xs">
+                            <div>{a.senderPhone || "-"}</div>
+                            {a.senderWhatsapp && (
+                              <div className="text-[11px] opacity-70">WA: {a.senderWhatsapp}</div>
+                            )}
+                          </td>
+                          <td className="px-3 py-2.5 text-xs">
+                            <span className="px-2 py-0.5 rounded-full bg-red-50 text-red-700 font-semibold text-[11px]">
+                              {a.societyCode || "-"}
+                            </span>
+                          </td>
+                          <td className="px-3 py-2.5 text-xs max-w-[240px]">
+                            <div className="truncate" title={a.senderAddress}>{a.senderAddress || "-"}</div>
+                            <div className="text-[11px] opacity-70">
+                              {a.senderCity ? `${a.senderCity} • ` : ""}
+                              {a.senderPincode ? `PIN: ${a.senderPincode}` : ""}
+                            </div>
+                          </td>
+                          <td className="px-3 py-2.5 text-xs font-semibold">
+                            {a.notifiedCount ?? 0} device(s)
+                          </td>
+                          <td className="px-3 py-2.5 text-xs">
+                            <div>{a.sentAtIST || fmtDateTime(a.createdAt)}</div>
+                            <span
+                              className={`inline-block mt-0.5 px-2 py-0.5 rounded-full text-[10px] font-semibold ${
+                                a.isExpired ? "bg-amber-100 text-amber-800" : "bg-emerald-100 text-emerald-700"
+                              }`}
+                            >
+                              {a.isExpired ? "Expired" : "Live"}
+                            </span>
+                          </td>
+                          <td className="px-3 py-2.5 text-xs">
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteSosRecord(a._id)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-red-50 text-red-600 font-semibold hover:bg-red-100"
+                            >
+                              <FaTrash className="text-[10px]" /> Delete
+                            </button>
+                          </td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
         </div>
       </div>
     </div>

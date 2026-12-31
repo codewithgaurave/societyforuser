@@ -64,3 +64,24 @@ export const reorderProvidersApi = async (updates) => {
   const { data } = await http.post("/api/users/admin/reorder-providers", { updates });
   return data;
 };
+
+// ADMIN ONLY: SOS Records & Auto-Delete Settings
+export const listAdminSosApi = async () => {
+  const { data } = await http.get("/api/users/admin/sos");
+  return data;
+};
+
+export const deleteAdminSosApi = async (id) => {
+  const { data } = await http.delete(`/api/users/admin/sos/${id}`);
+  return data;
+};
+
+export const cleanupExpiredSosApi = async () => {
+  const { data } = await http.delete("/api/users/admin/sos/cleanup/expired");
+  return data;
+};
+
+export const updateSosSettingsApi = async (sosAutoDeleteHours) => {
+  const { data } = await http.put("/api/users/admin/sos/settings", { sosAutoDeleteHours });
+  return data;
+};
