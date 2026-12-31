@@ -1188,9 +1188,36 @@ export default function AvailabilityPage() {
 
               {colonies.length > 0 && (
                 <div>
-                  <label className="font-semibold block mb-1">
-                    Colonies / Societies (Optional - {slotForm.colonyIds.length} selected)
-                  </label>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="font-semibold">
+                      Colonies / Societies (Optional - {slotForm.colonyIds.length} selected)
+                    </label>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const filteredIds = filteredModalColonies.map((c) => c._id || c.id);
+                          setSlotForm((f) => ({
+                            ...f,
+                            colonyIds: Array.from(new Set([...f.colonyIds, ...filteredIds])),
+                          }));
+                        }}
+                        className="text-[11px] font-semibold underline"
+                        style={{ color: themeColors.primary }}
+                      >
+                        Select All ({filteredModalColonies.length})
+                      </button>
+                      {slotForm.colonyIds.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => setSlotForm((f) => ({ ...f, colonyIds: [] }))}
+                          className="text-[11px] font-semibold text-red-500 underline"
+                        >
+                          Clear
+                        </button>
+                      )}
+                    </div>
+                  </div>
                   <input
                     type="text"
                     value={colonySearch}
