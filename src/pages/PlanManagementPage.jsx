@@ -31,6 +31,7 @@ const DEFAULT_FORM = {
   maxApplicationsPerNeed: 5,
   // Boolean Feature Toggles
   tatkalEnabled: false,
+  availabilityEnabled: true,
   priorityListing: false,
   verifiedBadge: false,
   canViewDirectContact: false,
@@ -101,6 +102,7 @@ const PlanManagementPage = () => {
         maxNeedsPerMonth: l.maxNeedsPerMonth ?? 3,
         maxApplicationsPerNeed: l.maxApplicationsPerNeed ?? 5,
         tatkalEnabled: Boolean(l.tatkalEnabled),
+        availabilityEnabled: l.availabilityEnabled !== false,
         priorityListing: Boolean(l.priorityListing),
         verifiedBadge: Boolean(l.verifiedBadge),
         canViewDirectContact: Boolean(l.canViewDirectContact),
@@ -188,6 +190,7 @@ const PlanManagementPage = () => {
           maxNeedsPerMonth: Number(formData.maxNeedsPerMonth),
           maxApplicationsPerNeed: Number(formData.maxApplicationsPerNeed),
           tatkalEnabled: formData.tatkalEnabled,
+          availabilityEnabled: formData.availabilityEnabled,
           priorityListing: formData.priorityListing,
           verifiedBadge: formData.verifiedBadge,
           canViewDirectContact: formData.canViewDirectContact,
@@ -241,6 +244,7 @@ const PlanManagementPage = () => {
   ];
 
   const booleanToggles = [
+    { key: "availabilityEnabled", label: "Add Availability Allowed" },
     { key: "tatkalEnabled", label: "Tatkal Seva Enabled" },
     { key: "priorityListing", label: "Priority Listing" },
     { key: "verifiedBadge", label: "Verified Badge" },
@@ -337,6 +341,8 @@ const PlanManagementPage = () => {
                     <div>Videos: <strong>{fmtLimit(l.maxVideos ?? 0)}</strong></div>
                     <div>Enquiries: <strong>{fmtLimit(l.maxEnquiriesPerMonth ?? 5)}</strong></div>
                     <div>Offers: <strong>{fmtLimit(l.maxOffersPerMonth ?? 2)}</strong></div>
+                    <div>Add Availability: <strong>{l.availabilityEnabled === false ? "No" : "Yes"}</strong></div>
+                    <div>Tatkal Seva: <strong>{l.tatkalEnabled ? "Yes" : "No"}</strong></div>
                   </div>
 
                   {/* Custom Limits */}
